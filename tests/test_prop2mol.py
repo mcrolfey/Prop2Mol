@@ -145,6 +145,59 @@ class TestSpectrumPhysics(unittest.TestCase):
 
 
 class TestSpecParser(unittest.TestCase):
+    def test_decimal_wavelengths_survive_clause_splitting(self):
+        """A decimal point is not a sentence break.
+
+        The clause splitter used to treat every "." as a separator, so
+        "absorb 287.5-289 nm to OD 3" broke into "absorb 287" and
+        "5-289 nm to OD 3". Neither fragment parses as a window, so the
+        requirement disappeared *without any warning* and the spec was scored
+        on the clauses that happened to survive -- returning CERTIFIED for a
+        filter that had never been asked to block anything.
+
+        Silent loss of a requirement is the worst failure mode this parser
+        has: a refusal is safe, a confident answer to a different question is
+        not. Spectral lines are quoted to a decimal as a matter of course
+        (Mg I 285.2 nm, Na I 589.0 nm), so this was not an exotic input.
+        """
+        spec = parse_spec(
+            "transmit 284-286 nm at 80%, absorb 287.5-289 nm to OD 3"
+        )
+        self.assertEqual(len(spec.absorb), 1, "the block window was dropped")
+        self.assertEqual(len(spec.transmit), 1)
+        self.assertAlmostEqual(spec.absorb[0].lo_nm, 287.5)
+        self.assertAlmostEqual(spec.absorb[0].hi_nm, 289.0)
+
+    def test_decimal_in_both_windows(self):
+        spec = parse_spec(
+            "absorb 285.0-285.4 nm to OD 3, transmit 288.0-288.4 nm at 80%"
+        )
+        self.assertAlmostEqual(spec.absorb[0].lo_nm, 285.0)
+        self.assertAlmostEqual(spec.absorb[0].hi_nm, 285.4)
+        self.assertAlmostEqual(spec.transmit[0].lo_nm, 288.0)
+        self.assertAlmostEqual(spec.transmit[0].hi_nm, 288.4)
+
+    def test_full_stop_still_separates_clauses(self):
+        """The fix must not swing the other way and join real sentences.
+
+        Guarding on the character *before* the dot would keep "OD 4. transmit"
+        as one clause and lose the second requirement -- the same silent loss,
+        merely relocated. Only a following digit makes a dot a decimal point.
+        """
+        spec = parse_spec(
+            "absorb 520-545 nm to OD 4. transmit above 600 nm at 80%"
+        )
+        self.assertEqual(len(spec.absorb), 1)
+        self.assertEqual(len(spec.transmit), 1, "the pass window was dropped")
+
+    def test_decimal_elsewhere_in_the_clause(self):
+        spec = parse_spec(
+            "block to OD 2.5 at 589.0 nm, transmit above 700 nm at 90%"
+        )
+        self.assertEqual(len(spec.absorb), 1)
+        self.assertAlmostEqual(spec.absorb[0].min_od, 2.5)
+        self.assertEqual(len(spec.transmit), 1)
+
     def test_range_and_sided(self):
         spec = parse_spec(
             "absorb 520-545 nm to OD 4, transmit above 600 nm at 80%, "

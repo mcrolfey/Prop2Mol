@@ -20,6 +20,8 @@ import math
 import re
 from dataclasses import dataclass, field
 
+from .spectrum import format_nm
+
 __all__ = [
     "AbsorbWindow",
     "TransmitWindow",
@@ -63,9 +65,9 @@ class AbsorbWindow:
 
     def describe(self) -> str:
         span = (
-            f"{self.lo_nm:.0f} nm"
+            f"{format_nm(self.lo_nm)} nm"
             if self.lo_nm == self.hi_nm
-            else f"{self.lo_nm:.0f}-{self.hi_nm:.0f} nm"
+            else f"{format_nm(self.lo_nm)}-{format_nm(self.hi_nm)} nm"
         )
         pct = 100.0 * (1.0 - 10.0**-self.min_od)
         return f"absorb {span} to OD >= {self.min_od:g} (blocks {pct:.4g}%)"
@@ -92,7 +94,7 @@ class TransmitWindow:
 
     def describe(self) -> str:
         return (
-            f"transmit {self.lo_nm:.0f}-{self.hi_nm:.0f} nm "
+            f"transmit {format_nm(self.lo_nm)}-{format_nm(self.hi_nm)} nm "
             f"to T >= {100.0 * self.min_transmittance:.0f}%"
         )
 
@@ -147,7 +149,10 @@ _VERB = (
 # "absorb 520-545 nm, transmit above 600 nm" lets `absorb` capture `above
 # 600`. A tempered pattern keeps each verb bound to its own clause even if
 # clause splitting misses a separator.
-_GAP = rf"(?:(?!{_VERB})[^.;,])*?"
+# A decimal point is allowed inside the gap for the same reason it is not a
+# clause separator: "block to OD 2.5 at 589.0 nm" must not lose its window
+# because an unrelated number earlier in the clause happened to be fractional.
+_GAP = rf"(?:(?!{_VERB})(?:[^.;,]|\.(?=\d)))*?"
 
 # "absorb at 532 nm", "block 532nm", "attenuate at 1064 nm"
 _RE_AT = re.compile(
@@ -177,8 +182,23 @@ _RE_SIDED = re.compile(
 # Clause separators. " and " is split only when a verb follows it, so
 # "between 3 and 4 um" stays intact while "absorb at 532 nm and transmit
 # above 600 nm" is split into two requirements.
+#
+# A full stop separates clauses ONLY when it is not a decimal point. Without
+# the digit guards, "absorb 287.5-289 nm to OD 3" split into "absorb 287" and
+# "5-289 nm to OD 3": neither fragment parses as a window, so the requirement
+# vanished silently and the spec was scored on whatever clauses survived. That
+# is the worst failure this parser can have -- not a refusal but a confident
+# answer to a question nobody asked -- and spectral lines are quoted to a
+# decimal almost universally (Mg 285.2 nm, Na 589.0 nm), so it was not an
+# exotic input either.
+# Looking only at what FOLLOWS the dot is what distinguishes the two cases:
+# in "287.5" a digit follows, in "OD 4. transmit" a space does. Guarding on
+# the preceding character instead would keep "OD 4. transmit" joined and lose
+# the second requirement -- the same silent-loss failure, just moved.
+_DOT = r"\.(?!\d)"
 _RE_CLAUSE_SPLIT = re.compile(
-    rf"[,;.]|\s+but\s+|\s+while\s+|\s+and\s+(?=[^,;.]*\b(?:{_VERB}))",
+    rf"[,;]|{_DOT}|\s+but\s+|\s+while\s+"
+    rf"|\s+and\s+(?=[^,;]*\b(?:{_VERB}))",
     re.IGNORECASE,
 )
 

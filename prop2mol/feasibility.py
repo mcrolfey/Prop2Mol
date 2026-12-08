@@ -38,7 +38,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from .spec import AbsorbWindow, TargetSpec, TransmitWindow
-from .spectrum import MIN_PHYSICAL_FWHM_CM1, nm_to_cm1
+from .spectrum import MIN_PHYSICAL_FWHM_CM1, format_nm, nm_to_cm1
 
 __all__ = ["FeasibilityIssue", "FeasibilityReport", "check_feasibility"]
 
@@ -232,7 +232,7 @@ def check_feasibility(spec: TargetSpec) -> FeasibilityReport:
             report.add(
                 "impossible" if best_t < 0.5 * worst_required else "hard",
                 "edge_too_steep",
-                f"Blocking {blk.lo_nm:.0f}-{blk.hi_nm:.0f} nm to OD "
+                f"Blocking {format_nm(blk.lo_nm)}-{format_nm(blk.hi_nm)} nm to OD "
                 f"{blk.min_od:g} leaves at best "
                 f"{100 * best_t:.1f}% transmission at the nearby pass window "
                 f"(needed {100 * worst_required:.0f}%). The gap is only "
@@ -263,7 +263,7 @@ def check_feasibility(spec: TargetSpec) -> FeasibilityReport:
                 "impossible",
                 "no_absorber_strong_enough",
                 f"Reaching OD {blk.min_od:g} anywhere in "
-                f"{blk.lo_nm:.0f}-{blk.hi_nm:.0f} nm in a "
+                f"{format_nm(blk.lo_nm)}-{format_nm(blk.hi_nm)} nm in a "
                 f"{10 * spec.path_cm:g} mm path at <= {spec.max_conc_M:g} M "
                 f"needs eps ~ {floor_eps:,.0f} M-1 cm-1 even at a band's own "
                 f"peak. The strongest known organic bands reach about "
@@ -277,7 +277,8 @@ def check_feasibility(spec: TargetSpec) -> FeasibilityReport:
                 "hard",
                 "too_wide_for_one_band",
                 f"No single band can hold OD {blk.min_od:g} across "
-                f"{blk.lo_nm:.0f}-{blk.hi_nm:.0f} nm: the widest realistic "
+                f"{format_nm(blk.lo_nm)}-{format_nm(blk.hi_nm)} nm: the widest "
+                f"realistic "
                 f"band would need eps ~ {single_eps:,.0f} M-1 cm-1 at its "
                 f"peak to still reach OD {blk.min_od:g} at the window edge. "
                 f"A band deep enough at the centre is too weak at the edges.",
@@ -301,7 +302,8 @@ def check_feasibility(spec: TargetSpec) -> FeasibilityReport:
             report.add(
                 "note",
                 "needs_mixture",
-                f"The block window {blk.lo_nm:.0f}-{blk.hi_nm:.0f} nm spans "
+                f"The block window {format_nm(blk.lo_nm)}-"
+                f"{format_nm(blk.hi_nm)} nm spans "
                 f"~{width_cm1:.0f} cm-1, wider than a single organic band. ",
                 "Expect a mixture of two or three dyes; absorbances add, so "
                 "the search should optimise a stack rather than one molecule.",

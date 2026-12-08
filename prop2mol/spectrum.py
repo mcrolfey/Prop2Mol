@@ -27,6 +27,7 @@ from typing import Iterable, Literal, Sequence
 import numpy as np
 
 __all__ = [
+    "format_nm",
     "nm_to_cm1",
     "cm1_to_nm",
     "wavelength_grid",
@@ -52,6 +53,22 @@ SOURCED_PROVENANCES = frozenset(
 _FWHM_TO_SIGMA = 1.0 / (2.0 * math.sqrt(2.0 * math.log(2.0)))
 
 ShapeName = Literal["gaussian", "lorentzian"]
+
+
+def format_nm(wavelength_nm: float) -> str:
+    """Format a wavelength without inventing or destroying precision.
+
+    Whole numbers print whole, so the common case stays readable. Anything
+    else keeps up to two decimals, because rounding every boundary to the
+    nearest nanometre makes the tool unusable for line spectroscopy: asking
+    about 287.7-288.7 nm and being shown "288-289 nm" is a report about a
+    different question, and the user has no way to tell that the number they
+    typed was not the number that was used.
+    """
+    value = float(wavelength_nm)
+    if abs(value - round(value)) < 5e-3:
+        return f"{value:.0f}"
+    return f"{value:.2f}".rstrip("0").rstrip(".")
 
 
 def nm_to_cm1(wavelength_nm: np.ndarray | float) -> np.ndarray | float:

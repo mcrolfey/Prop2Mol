@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from .spec import AbsorbWindow, TargetSpec, TransmitWindow
-from .spectrum import Chromophore, wavelength_grid
+from .spectrum import Chromophore, format_nm, wavelength_grid
 
 __all__ = ["WindowResult", "Evaluation", "evaluate", "evaluate_mixture"]
 
@@ -80,7 +80,7 @@ class WindowResult:
         if self.kind == "absorb":
             detail = (
                 f"OD {self.achieved:.2f} vs {self.required:g} required "
-                f"(worst at {self.worst_nm:.0f} nm)"
+                f"(worst at {format_nm(self.worst_nm)} nm)"
             )
         else:
             detail = (
@@ -101,7 +101,8 @@ class WindowResult:
             if self.unearned_credit:
                 suffix += " <- credit from unmeasured region"
         return (
-            f"{mark} {self.kind:8s} {self.lo_nm:.0f}-{self.hi_nm:.0f} nm: "
+            f"{mark} {self.kind:8s} {format_nm(self.lo_nm)}-"
+            f"{format_nm(self.hi_nm)} nm: "
             f"{detail}{suffix}"
         )
 
@@ -323,7 +324,9 @@ def evaluate(
         outside: list[str] = []
         for win in list(spec.absorb) + list(spec.transmit):
             if not curve.covers(win.lo_nm, win.hi_nm):
-                outside.append(f"{win.lo_nm:.0f}-{win.hi_nm:.0f} nm")
+                outside.append(
+                    f"{format_nm(win.lo_nm)}-{format_nm(win.hi_nm)} nm"
+                )
         if outside:
             notes.append(
                 "WARNING: these spec windows fall partly outside the measured "
