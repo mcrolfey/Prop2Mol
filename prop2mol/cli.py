@@ -1,6 +1,7 @@
 """Command-line interface.
 
     python -m prop2mol design "absorb 520-545 nm to OD 4, transmit above 600 nm at 80%, 2 mm thick"
+    python -m prop2mol serve
     python -m prop2mol library
     python -m prop2mol spectrum "rhodamine 6G" --conc 1e-5
     python -m prop2mol rules
@@ -272,6 +273,19 @@ def _cmd_validate(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_serve(args: argparse.Namespace) -> int:
+    """Run the local web UI."""
+    from .webui import serve
+
+    library = Library.load(args.library)
+    return serve(
+        host=args.host,
+        port=args.port,
+        open_browser=not args.no_browser,
+        library=library,
+    )
+
+
 def _cmd_rules(args: argparse.Namespace) -> int:
     from .predict import DIENE_INCREMENTS, ENONE_INCREMENTS
 
@@ -324,6 +338,22 @@ def build_parser() -> argparse.ArgumentParser:
              "is not competing against flattering placeholders",
     )
     design.set_defaults(func=_cmd_design)
+
+    web = sub.add_parser("serve", help="open the local web UI")
+    web.add_argument(
+        "--port", type=int, default=8765, help="port to listen on"
+    )
+    web.add_argument(
+        "--host", default="127.0.0.1",
+        help="interface to bind. Leave this alone unless you mean it: there "
+             "is no authentication, so a non-loopback address publishes the "
+             "whole library to anyone who can reach the port",
+    )
+    web.add_argument(
+        "--no-browser", action="store_true", dest="no_browser",
+        help="do not open a browser window",
+    )
+    web.set_defaults(func=_cmd_serve)
 
     lib = sub.add_parser("library", help="list the seed library")
     lib.set_defaults(func=_cmd_library)

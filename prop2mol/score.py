@@ -118,6 +118,12 @@ class Evaluation:
     candidate: Chromophore | None = None
     notes: list[str] = field(default_factory=list)
     weights: list[float] = field(default_factory=list)
+    # For a blend, the molecules it was built from, in the order their ratios
+    # were given. ``candidate`` is None for a mixture, so without this the
+    # result cannot be re-plotted or re-costed afterwards -- the name is a
+    # display string, not a handle on the chemistry.
+    components: list[Chromophore] = field(default_factory=list)
+    ratios: list[float] = field(default_factory=list)
 
     @property
     def all_met(self) -> bool:
@@ -437,4 +443,6 @@ def evaluate_mixture(
             "unmeasured component leaves the summed absorbance unknown",
         ],
         weights=weights,
+        components=list(components),
+        ratios=list(ratios),
     )

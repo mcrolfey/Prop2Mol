@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prop2Mol</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<header class="top">
+  <h1>Prop2Mol</h1>
+  <p class="sub">Inverse design of optical materials &mdash; local prototype</p>
+</header>
+
+<main>
+
+<section class="panel">
+  <label class="field-label" for="request">Optical requirement</label>
+  <textarea id="request" rows="2" spellcheck="false"
+    placeholder="absorb 520-545 nm to OD 4, transmit above 600 nm at 80%, 2 mm thick"></textarea>
+
+  <div class="controls">
+    <button id="run" class="primary">Design</button>
+    <label class="check"><input type="checkbox" id="sourced-only">
+      Measured data only</label>
+    <label class="check"><input type="checkbox" id="generate">
+      Always propose new designs</label>
+    <label class="check"><input type="checkbox" id="force">
+      Rank even if impossible</label>
+    <span class="spacer"></span>
+    <button id="show-library" class="quiet">Library</button>
+  </div>
+
+  <div id="examples" class="examples"></div>
+</section>
+
+<section id="status" class="panel hidden"></section>
+
+<section id="spec-panel" class="panel hidden">
+  <h2>How the request was read</h2>
+  <p class="note-dim">Parsed by explicit rules, not a language model &mdash;
+    so the interpretation is auditable and the same input always reads the
+    same way.</p>
+  <pre id="spec-text"></pre>
+  <div id="spec-warnings"></div>
+</section>
+
+<section id="feasibility-panel" class="panel hidden">
+  <h2>Physics check</h2>
+  <p class="note-dim">Runs before any search. A spec no molecule can satisfy
+    is refused rather than answered with the closest thing.</p>
+  <div id="feasibility-body"></div>
+</section>
+
+<section id="plot-panel" class="panel hidden">
+  <h2>Spectrum against the spec</h2>
+  <p class="note-dim">Transmittance on a log axis, because a block window at
+    OD 4 means 0.01% transmission and would be invisible on a linear one.
+    Shaded blocks are <strong>forbidden regions</strong>: a curve entering one
+    is failing that requirement there.</p>
+  <div id="plot-holder"></div>
+  <div id="plot-legend" class="legend"></div>
+</section>
+
+<section id="results-panel" class="panel hidden">
+  <h2>Known molecules</h2>
+  <div id="bias-warning"></div>
+  <div id="candidates"></div>
+</section>
+
+<section id="mixtures-panel" class="panel hidden">
+  <h2>Two-dye blends</h2>
+  <p class="note-dim">Absorbances add, so a blend can cover a block window
+    wider than any single band. Shown because no single molecule met the
+    spec.</p>
+  <div id="mixtures"></div>
+</section>
+
+<section id="designs-panel" class="panel hidden">
+  <h2>Design hypotheses</h2>
+  <p class="note-dim">Chromophore families with a predicted &lambda;max.
+    <strong>Nobody has made these.</strong> Ranked by worst case across the
+    prediction's error bar, so a match that only works if the prediction is
+    exactly right ranks below a robust one.</p>
+  <div id="designs"></div>
+</section>
+
+<section id="library-panel" class="panel hidden">
+  <h2>Seed library</h2>
+  <div id="library-body"></div>
+</section>
+
+<footer class="foot">
+  <p><strong>What this is not.</strong> No quantum chemistry is involved
+    anywhere. The seed library is 60 molecules, 22 of them with invented band
+    shapes. Generated designs are hypotheses with no synthesis route and no
+    stability check. Kramers&ndash;Kronig coupling between absorption and
+    refractive index is flagged but not modelled. Every result is a shortlist
+    for the lab, not a result from one.</p>
+</footer>
+
+</main>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

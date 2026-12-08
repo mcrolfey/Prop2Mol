@@ -158,6 +158,33 @@ def _best_edge(
     return best
 
 
+def _easiest_peak_od(block: AbsorbWindow) -> float | None:
+    """Lowest peak OD any single band could get away with for this window.
+
+    Distinct from the ``peak_od`` that :func:`_best_edge` returns, and the
+    distinction matters. ``_best_edge`` picks the band that leaks least into a
+    pass window, which means the *narrowest* one -- and a narrow band has
+    almost no amplitude left at the edge of a wide block window, so its peak
+    has to be absurd to compensate. Judging "can any absorber do this" by that
+    band asks the wrong question: it measures the sharpest edge, not the
+    easiest absorber. Here the band is chosen to minimise the required peak
+    instead, which is the *widest* one that still fits the scan.
+    """
+    nu_lo = nm_to_cm1(block.hi_nm)
+    nu_hi = nm_to_cm1(block.lo_nm)
+    nu0 = 0.5 * (nu_lo + nu_hi)
+    best: float | None = None
+    for fwhm in _FWHM_SCAN:
+        sigma = float(fwhm) * _FWHM_TO_SIGMA
+        g_edge = _gauss(nu_hi, nu0, sigma)
+        if g_edge <= 1e-12:
+            continue
+        peak_od = block.min_od / g_edge
+        if best is None or peak_od < best:
+            best = peak_od
+    return best
+
+
 def check_feasibility(spec: TargetSpec) -> FeasibilityReport:
     """Check a spec against physical bounds on molecular absorption."""
     report = FeasibilityReport()
@@ -185,7 +212,10 @@ def check_feasibility(spec: TargetSpec) -> FeasibilityReport:
         bound = _best_edge(blk, spec.transmit)
         if bound is None:
             continue
-        best_t, fwhm, peak_od = bound
+        # The peak OD this band would need is deliberately ignored here: it
+        # belongs to the sharpest-edge band, which is the wrong one to judge
+        # absorber strength by. Check 3 works that out for itself.
+        best_t, fwhm, _ = bound
         worst_required = min(
             (w.min_transmittance for w in spec.transmit), default=0.0
         )
@@ -213,26 +243,52 @@ def check_feasibility(spec: TargetSpec) -> FeasibilityReport:
                 "a sharp edge is a structural effect, not a molecular one.",
             )
 
-        # 3. Absorber strength for the required peak OD.
-        required_eps = peak_od / (spec.max_conc_M * spec.path_cm)
-        if required_eps > MAX_REALISTIC_EPSILON:
+    # 3. Absorber strength. Judged in two stages, because "no single band can
+    #    do this" and "nothing can do this" are different answers and only the
+    #    second justifies refusing to search. A wide window is exactly what the
+    #    blend search exists for, so treating it as impossible would hide the
+    #    part of the pipeline built to handle it.
+    for blk in spec.absorb:
+        budget = spec.max_conc_M * spec.path_cm
+        # The floor: what a band would need even sitting at its own peak, with
+        # the whole concentration budget. Nothing beats this -- splitting the
+        # budget across a mixture only makes each component's job harder -- so
+        # exceeding it is genuinely impossible rather than merely hard.
+        floor_eps = blk.min_od / budget
+        easiest = _easiest_peak_od(blk)
+        single_eps = (easiest / budget) if easiest is not None else math.inf
+
+        if floor_eps > MAX_REALISTIC_EPSILON:
             report.add(
                 "impossible",
                 "no_absorber_strong_enough",
-                f"Reaching OD {blk.min_od:g} across "
+                f"Reaching OD {blk.min_od:g} anywhere in "
                 f"{blk.lo_nm:.0f}-{blk.hi_nm:.0f} nm in a "
                 f"{10 * spec.path_cm:g} mm path at <= {spec.max_conc_M:g} M "
-                f"needs eps ~ {required_eps:,.0f} M-1 cm-1. The strongest "
-                f"known organic bands reach about "
-                f"{MAX_REALISTIC_EPSILON:,.0f}.",
-                "Use a longer path or thicker film, raise the concentration "
-                "ceiling, or stack several absorbers.",
+                f"needs eps ~ {floor_eps:,.0f} M-1 cm-1 even at a band's own "
+                f"peak. The strongest known organic bands reach about "
+                f"{MAX_REALISTIC_EPSILON:,.0f}, and splitting the "
+                f"concentration budget across a blend only makes this worse.",
+                "Use a longer path or thicker film, or raise the "
+                "concentration ceiling.",
             )
-        elif required_eps > 0.4 * MAX_REALISTIC_EPSILON:
+        elif single_eps > MAX_REALISTIC_EPSILON:
+            report.add(
+                "hard",
+                "too_wide_for_one_band",
+                f"No single band can hold OD {blk.min_od:g} across "
+                f"{blk.lo_nm:.0f}-{blk.hi_nm:.0f} nm: the widest realistic "
+                f"band would need eps ~ {single_eps:,.0f} M-1 cm-1 at its "
+                f"peak to still reach OD {blk.min_od:g} at the window edge. "
+                f"A band deep enough at the centre is too weak at the edges.",
+                "This is what the blend search is for -- absorbances add, so "
+                "two or three dyes side by side cover what one cannot.",
+            )
+        elif single_eps > 0.4 * MAX_REALISTIC_EPSILON:
             report.add(
                 "hard",
                 "needs_exceptional_absorber",
-                f"Needs eps ~ {required_eps:,.0f} M-1 cm-1, which only the "
+                f"Needs eps ~ {single_eps:,.0f} M-1 cm-1, which only the "
                 f"strongest chromophore classes (porphyrin Soret bands, long "
                 f"cyanines) reach.",
                 "A slightly thicker layer would relax this a lot.",

@@ -11,9 +11,14 @@ behaviours that make the tool honest rather than merely plausible.
 
 from __future__ import annotations
 
+import json
 import math
 import sys
+import threading
 import unittest
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import numpy as np
@@ -33,6 +38,8 @@ from prop2mol.predict import (
 )
 from prop2mol.score import evaluate, evaluate_mixture
 from prop2mol.search import placeholder_bias_warning, search_library
+from prop2mol.serialize import PROVENANCE_TIERS, run_design
+from prop2mol.webui import build_handler
 from prop2mol.spec import (
     AbsorbWindow,
     SpecParseError,
@@ -1139,6 +1146,371 @@ class TestEndToEnd(unittest.TestCase):
             ["design", "absorb 500-600 nm to OD 4, transmit 550-650 nm at 90%"]
         )
         self.assertEqual(code, 1, "an impossible spec must not return success")
+
+
+class TestAbsorberStrengthBound(unittest.TestCase):
+    """The two-stage absorber-strength check.
+
+    These pin a bug that made most wide specs unreachable. The strength check
+    used to borrow its peak OD from the edge-steepness check, which picks the
+    NARROWEST band (least leakage into a pass window). A narrow band has
+    almost no amplitude at the edge of a wide block window, so its peak had to
+    be astronomical to compensate -- the report demanded epsilon of 14 billion
+    for a spec that a 600 would satisfy, and refused to search at all. The
+    blend search, which exists precisely for windows wider than one band, was
+    therefore nearly unreachable from the CLI and the UI.
+    """
+
+    def test_wide_window_at_modest_depth_is_not_impossible(self):
+        spec = parse_spec(
+            "absorb 430-470 nm to OD 3, transmit 550-700 nm at 90%"
+        )
+        report = check_feasibility(spec)
+        strength = [
+            i for i in report.issues if i.code == "no_absorber_strong_enough"
+        ]
+        self.assertFalse(
+            strength,
+            "OD 3 at the 0.05 M ceiling over 1 mm needs eps ~600, which is "
+            "ordinary; this must not be called impossible",
+        )
+
+    def test_impossible_depth_is_still_refused(self):
+        """A 1 um coating asked for OD 6: eps 1.2e6, beyond any known band.
+
+        The realistic version of this failure is geometry, not greed. OD 6 is
+        unremarkable in a cuvette; in a micron-thick film there is simply not
+        enough material in the path, and no molecule fixes that.
+        """
+        spec = parse_spec(
+            "absorb 500-520 nm to OD 6, transmit 700-800 nm at 90%",
+            path_cm=1e-4,
+        )
+        report = check_feasibility(spec)
+        self.assertTrue(report.impossible)
+        self.assertTrue(
+            any(i.code == "no_absorber_strong_enough" for i in report.issues)
+        )
+
+    def test_too_wide_for_one_band_is_hard_not_impossible(self):
+        """A window one band cannot hold is the blend search's job, not a refusal."""
+        spec = parse_spec("absorb 300-900 nm to OD 6, transmit 1000-1100 nm at 90%")
+        report = check_feasibility(spec)
+        codes = {i.code: i.severity for i in report.issues}
+        if "too_wide_for_one_band" in codes:
+            self.assertEqual(codes["too_wide_for_one_band"], "hard")
+            self.assertFalse(
+                any(
+                    i.code == "too_wide_for_one_band"
+                    and i.severity == "impossible"
+                    for i in report.issues
+                )
+            )
+
+    def test_floor_uses_the_concentration_budget(self):
+        """The same optical density is impossible in a film and easy in a cell."""
+        thin = parse_spec(
+            "absorb 500-520 nm to OD 6, transmit 700-800 nm at 90%",
+            path_cm=1e-4,
+        )
+        thick = parse_spec(
+            "absorb 500-520 nm to OD 6, transmit 700-800 nm at 90%",
+            path_cm=1.0,
+        )
+        self.assertTrue(check_feasibility(thin).impossible)
+        self.assertFalse(
+            any(
+                i.code == "no_absorber_strong_enough"
+                for i in check_feasibility(thick).issues
+            ),
+            "a 1 m path makes the same optical density easy; the bound must "
+            "depend on the geometry, not just the OD",
+        )
+
+
+class TestSerialization(unittest.TestCase):
+    """The payload the browser receives."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.library = Library.load()
+
+    def test_payload_is_json_serialisable(self):
+        """NaN or numpy scalars would be silently accepted then break the page."""
+        payload = run_design(
+            "absorb 520-545 nm to OD 4, transmit above 600 nm at 80%",
+            library=self.library,
+        )
+        # allow_nan=False is what the server uses; NaN is not valid JSON and
+        # some parsers reject it outright.
+        text = json.dumps(payload, allow_nan=False)
+        self.assertGreater(len(text), 1000)
+
+    def test_impossible_spec_returns_no_ranking(self):
+        """The UI must not be able to show a ranked list for a refused spec."""
+        payload = run_design(
+            "absorb 500-520 nm to OD 3, transmit 510-530 nm at 90%",
+            library=self.library,
+        )
+        self.assertTrue(payload["stopped"])
+        self.assertEqual(payload["candidates"], [])
+        self.assertEqual(payload["mixtures"], [])
+        self.assertIn("stop_reason", payload)
+
+    def test_force_overrides_the_refusal(self):
+        payload = run_design(
+            "absorb 500-520 nm to OD 3, transmit 510-530 nm at 90%",
+            library=self.library,
+            force=True,
+        )
+        self.assertFalse(payload["stopped"])
+        self.assertTrue(payload["candidates"])
+
+    def test_curve_arrays_are_the_same_length(self):
+        payload = run_design(
+            "absorb 520-545 nm to OD 4, transmit above 600 nm at 80%",
+            library=self.library,
+        )
+        curve = payload["candidates"][0]["curve"]
+        self.assertEqual(
+            len(curve["wavelength_nm"]), len(curve["absorbance"])
+        )
+        self.assertEqual(
+            len(curve["wavelength_nm"]), len(curve["transmittance"])
+        )
+
+    def test_every_candidate_carries_a_provenance_tier(self):
+        """No result may reach the screen without saying where it came from."""
+        payload = run_design(
+            "absorb 520-545 nm to OD 4, transmit above 600 nm at 80%",
+            library=self.library,
+        )
+        for candidate in payload["candidates"]:
+            provenance = candidate["provenance"]
+            self.assertIn("label", provenance)
+            self.assertIn("tone", provenance)
+            self.assertIn(provenance["rank"], PROVENANCE_TIERS)
+
+    def test_verdict_separates_prediction_from_evidence(self):
+        payload = run_design(
+            "absorb 520-545 nm to OD 4, transmit above 600 nm at 80%",
+            library=self.library,
+        )
+        for candidate in payload["candidates"]:
+            if candidate["all_met"] and not candidate["certified"]:
+                self.assertIn("UNVERIFIED", candidate["verdict"]["label"])
+                self.assertIn("measured", candidate["verdict"]["label"])
+                return
+        self.skipTest("no met-but-unverified candidate in this result")
+
+
+@requires_curves
+class TestMixtureSerialization(unittest.TestCase):
+    """Blends need their components kept, or they cannot be re-plotted."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.library = Library.load()
+        cls.payload = run_design(
+            "absorb 350-750 nm to OD 5, transmit above 820 nm at 95%",
+            library=cls.library,
+        )
+
+    def test_blend_search_is_reachable(self):
+        """Guards the bug above: this spec used to be refused outright."""
+        self.assertFalse(self.payload["stopped"])
+        self.assertTrue(
+            self.payload["mixtures"],
+            "a window wider than one band should reach the blend search",
+        )
+
+    def test_mixture_keeps_its_components(self):
+        mixture = self.payload["mixtures"][0]
+        self.assertTrue(mixture["is_mixture"])
+        self.assertEqual(len(mixture["components"]), 2)
+        self.assertIn("curve", mixture)
+
+    def test_mixture_provenance_reports_the_weakest_component(self):
+        """One measured dye must not launder an invented partner."""
+        for mixture in self.payload["mixtures"]:
+            names = mixture["components"]
+            ranks = [
+                self.library.by_name(n).data_rank for n in names
+            ]
+            self.assertEqual(mixture["provenance"]["rank"], max(ranks))
+
+    def test_mixture_measured_span_is_the_intersection(self):
+        """Absorbances add, so one unmeasured component leaves the sum unknown."""
+        for mixture in self.payload["mixtures"]:
+            members = [self.library.by_name(n) for n in mixture["components"]]
+            if any(m.measured is None for m in members):
+                self.assertEqual(mixture["measured_spans"], [])
+                continue
+            lo = max(m.measured.lo_nm for m in members)
+            hi = min(m.measured.hi_nm for m in members)
+            self.assertAlmostEqual(mixture["measured_spans"][0][0], lo, places=1)
+            self.assertAlmostEqual(mixture["measured_spans"][0][1], hi, places=1)
+
+
+class TestWebServer(unittest.TestCase):
+    """The HTTP layer, exercised over a real socket on an ephemeral port."""
+
+    @classmethod
+    def setUpClass(cls):
+        handler = build_handler(Library.load())
+        cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        cls.port = cls.httpd.server_address[1]
+        cls.thread = threading.Thread(
+            target=cls.httpd.serve_forever, daemon=True
+        )
+        cls.thread.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
+        cls.thread.join(timeout=5)
+
+    def url(self, path):
+        return f"http://127.0.0.1:{self.port}{path}"
+
+    def get(self, path):
+        with urllib.request.urlopen(self.url(path), timeout=30) as response:
+            return response.status, response.read()
+
+    def post(self, path, payload):
+        request = urllib.request.Request(
+            self.url(path),
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(request, timeout=60) as response:
+            return response.status, json.loads(response.read())
+
+    def test_index_is_served(self):
+        status, body = self.get("/")
+        self.assertEqual(status, 200)
+        self.assertIn(b"Prop2Mol", body)
+
+    def test_static_assets_are_served(self):
+        for path in ("/static/app.js", "/static/style.css"):
+            status, body = self.get(path)
+            self.assertEqual(status, 200)
+            self.assertTrue(body)
+
+    def test_page_requests_nothing_external(self):
+        """Offline by construction: no CDN, no fonts, no analytics.
+
+        A tool whose argument is provenance should not be posting the user's
+        spec to a third party in order to draw a chart.
+        """
+        # Things that actually cause a fetch. A bare URL in a comment does
+        # not, and neither does the SVG namespace string, which is an
+        # identifier rather than an address -- the browser never requests it.
+        fetching = (
+            'src="http', "src='http",
+            'href="http', "href='http",
+            "url(http", "@import",
+            'fetch("http', "fetch('http",
+        )
+        allowed = ("doi.org",)  # a link the user clicks, not a page resource
+        for path in ("/", "/static/app.js", "/static/style.css"):
+            _, body = self.get(path)
+            for line in body.decode("utf-8").splitlines():
+                if any(a in line for a in allowed):
+                    continue
+                for marker in fetching:
+                    self.assertNotIn(
+                        marker, line,
+                        f"external resource in {path}: {line.strip()}",
+                    )
+
+    def test_path_traversal_is_refused(self):
+        try:
+            status, _ = self.get("/static/../../README.md")
+        except urllib.error.HTTPError as exc:
+            self.assertIn(exc.code, (403, 404))
+            return
+        self.assertNotEqual(status, 200, "must not serve outside static/")
+
+    def test_unknown_path_is_404(self):
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            self.get("/api/nope")
+        self.assertEqual(ctx.exception.code, 404)
+
+    def test_design_endpoint_returns_a_ranking(self):
+        status, payload = self.post(
+            "/api/design",
+            {"request": "absorb 520-545 nm to OD 4, transmit above 600 nm at 80%"},
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(payload["candidates"])
+        self.assertIn("spec", payload)
+        self.assertIn("feasibility", payload)
+
+    def test_unparseable_spec_returns_a_message_not_a_crash(self):
+        status, payload = self.post(
+            "/api/design", {"request": "make me something nice and shiny"}
+        )
+        self.assertEqual(status, 200)
+        self.assertIn("parse_error", payload)
+
+    def test_empty_spec_is_rejected(self):
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            self.post("/api/design", {"request": "   "})
+        self.assertEqual(ctx.exception.code, 400)
+
+    def test_malformed_json_is_rejected(self):
+        request = urllib.request.Request(
+            self.url("/api/design"),
+            data=b"{not json",
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(request, timeout=30)
+        self.assertEqual(ctx.exception.code, 400)
+
+    def test_oversized_body_is_rejected(self):
+        request = urllib.request.Request(
+            self.url("/api/design"),
+            data=b"x" * (70 * 1024),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(request, timeout=30)
+        self.assertEqual(ctx.exception.code, 413)
+
+    def test_top_k_is_clamped(self):
+        """A caller cannot ask the server to score the library 10,000 times."""
+        _, payload = self.post(
+            "/api/design",
+            {
+                "request": "absorb 520-545 nm to OD 4, transmit above 600 nm at 80%",
+                "top_k": 10_000,
+            },
+        )
+        self.assertLessEqual(len(payload["candidates"]), 25)
+
+    def test_library_endpoint_reports_provenance(self):
+        status, payload = self.get("/api/library")
+        self.assertEqual(status, 200)
+        data = json.loads(payload)
+        self.assertEqual(data["count"], 60)
+        for row in data["molecules"]:
+            self.assertIn("provenance_label", row)
+            self.assertIn("data_rank", row)
+
+    def test_examples_endpoint_offers_starting_points(self):
+        status, payload = self.get("/api/examples")
+        self.assertEqual(status, 200)
+        data = json.loads(payload)
+        self.assertTrue(data["examples"])
+        for example in data["examples"]:
+            self.assertIn("request", example)
+            self.assertIn("why", example)
 
 
 if __name__ == "__main__":

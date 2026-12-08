@@ -29,6 +29,13 @@ Target specification:
         where eps is ASSUMED zero rather than known: 620-1100 nm
 ```
 
+There is also a local web UI for the same pipeline, which plots candidates
+against the spec and hatches the wavelengths where no data exists:
+
+```powershell
+python -m prop2mol serve
+```
+
 ## Why this shape
 
 The hard part of an inverse-design product is not generating candidates. It is
@@ -81,6 +88,8 @@ method, its provenance and its domain caveats.
 | Prediction | `predict.py` | Structure → λmax, with uncertainty and a declared domain. |
 | Generation | `generate.py` | Propose design hypotheses; rank on worst case. |
 | Scoring | `score.py` | Solve for the best concentration; aggregate strictly; report measured coverage. |
+| Transport | `serialize.py` | Results → JSON, provenance and coverage as first-class fields. |
+| UI | `webui.py` + `static/` | Local web page; stdlib server, hand-written SVG, no network. |
 
 Two scoring details that change what the ranking means:
 
@@ -107,6 +116,13 @@ Two scoring details that change what the ranking means:
   conserves intensity: double the width, halve the peak.
 - Woodward–Fieser rules for dienes and enones, implemented with their real
   increments and confined to their real domain.
+- The absorber-strength bound asks two separate questions, because *"no single
+  band can do this"* and *"nothing can do this"* deserve different answers.
+  The floor — what a band would need sitting at its own peak with the whole
+  concentration budget — is genuinely impossible to beat, since splitting that
+  budget across a blend only makes each component's job harder. A window that
+  merely exceeds what one band can hold is reported as hard and handed to the
+  blend search, which is what that search is for.
 
 ## Data provenance
 
@@ -430,8 +446,46 @@ every ε in the library.
 
 Without the curves Prop2Mol still runs: the 38 affected molecules fall back to
 the Gaussian band model, which every result already flags as `0% measured`, and
-the 16 curve-dependent tests skip rather than fail. That fallback is less
+the 20 curve-dependent tests skip rather than fail. That fallback is less
 accurate in a way the output states — it is not a silent degradation.
+
+### The web UI
+
+```powershell
+python -m prop2mol serve
+```
+
+Opens a local page on `127.0.0.1:8765` for the `design` command. Standard
+library only: `http.server` plus hand-written SVG, so there is no framework
+and no charting bundle, and the page loads nothing from the network — no CDN,
+no fonts, no analytics. A test asserts that, because a tool whose entire
+argument is provenance has no business posting the user's spec to a third
+party in order to draw a chart.
+
+The plot is a filter-specification chart rather than a generic line chart,
+and three choices in it carry most of the value:
+
+- **Both requirement types live on one axis.** A block window says
+  transmittance must be *below* a line; a pass window says *above*. Each is
+  drawn as a shaded forbidden region, so a curve straying into one is visibly
+  failing rather than failing in a number somewhere.
+- **The y axis is logarithmic**, because OD 4 is 0.01% transmission and would
+  sit indistinguishably on the zero line of a linear axis.
+- **Wavelengths with no measured data are hatched.** This is the point of the
+  whole exercise. Outside a measured curve's range ε is *assumed* zero, which
+  draws as perfect transparency — pixel-identical to a wavelength that was
+  measured and found transparent, and meaning something entirely different.
+  Without the hatching a clean chart would quietly launder an absence of data
+  into an apparent result.
+
+Every candidate carries its provenance tier and per-window measured coverage
+as a chip in the card, not in a tooltip. A blend reports the tier of its
+*weakest* component, since one measured dye must not disguise an invented
+partner.
+
+`--host` exists and is a foot-gun: there is no authentication, so binding
+anything but loopback publishes the whole library to whoever can reach the
+port.
 
 ### Run the tests
 
@@ -439,7 +493,7 @@ accurate in a way the output states — it is not a silent degradation.
 python -m unittest discover -s tests -v
 ```
 
-100 tests, all passing (84 passing and 16 skipped before you fetch the
+127 tests, all passing (107 passing and 20 skipped before you fetch the
 curves). The two worth reading are
 `TestFeasibility.test_impossible_edge_is_rejected` and
 `TestRobustness.test_error_bar_demotes_fragile_candidate` — they pin the
