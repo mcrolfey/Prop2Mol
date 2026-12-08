@@ -364,9 +364,9 @@ rather than to me.
 
 The code, tests and docs are [MIT](LICENSE). That covers what this project
 wrote; it cannot and does not grant rights over the third-party data described
-above, which is precisely why the curves are fetched rather than shipped. The
-`LICENSE` file carries a scope note spelling out that boundary, so nobody
-reads the MIT grant as permission over PhotochemCAD's or FPbase's data.
+above, which is precisely why the curves are fetched rather than shipped.
+[`NOTICE.md`](NOTICE.md) spells out that boundary, so nobody reads the MIT
+grant as permission over PhotochemCAD's or FPbase's data.
 
 ## What is still not real, stated plainly
 
