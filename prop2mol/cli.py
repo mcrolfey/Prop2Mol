@@ -11,18 +11,24 @@ from __future__ import annotations
 
 import argparse
 import sys
+import textwrap
 
 import numpy as np
 
 from .feasibility import check_feasibility
 from .generate import generate_candidates
-from .library import Library
+from .library import Library, blind_reason
 from .score import evaluate
 from .search import placeholder_bias_warning, search_library, search_mixtures
 from .spec import SpecParseError, parse_spec
 from .spectrum import wavelength_grid
 
 _RULE = "-" * 72
+
+
+def _wrap(text: str) -> str:
+    """Fill a paragraph to the width of the rule, for the longer messages."""
+    return textwrap.fill(text, width=len(_RULE))
 
 
 def _ascii_spectrum(
@@ -85,6 +91,12 @@ def _cmd_design(args: argparse.Namespace) -> int:
         return 1
 
     library = Library.load(args.library)
+
+    blind = library.blind_windows(spec)
+    if blind and not args.force:
+        print(_wrap(blind_reason(blind, library)))
+        return 1
+
     max_rank = 2 if args.sourced_only else None
     pool = [c for c in library if max_rank is None or c.data_rank <= max_rank]
     scope = " with sourced spectra" if args.sourced_only else ""

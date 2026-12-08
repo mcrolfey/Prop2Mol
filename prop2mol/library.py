@@ -18,6 +18,7 @@ from .spectrum import (
     Band,
     Chromophore,
     MeasuredSpectrum,
+    format_nm,
 )
 
 # Sourced tiers from most to least trustworthy. Used to report the weakest
@@ -32,6 +33,7 @@ __all__ = [
     "CLASS_EPSILON",
     "load_library",
     "Library",
+    "blind_reason",
 ]
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -292,6 +294,28 @@ def load_library(
     return out
 
 
+def blind_reason(windows: list[tuple[float, float]], library: "Library") -> str:
+    """Explain a refusal caused by the library having no data in a window.
+
+    Worded to put the blame where it belongs. The tool is not saying no
+    molecule can do this; it is saying it has nothing to answer with.
+    """
+    lo, hi = library.modelled_range()
+    listed = ", ".join(
+        f"{format_nm(w_lo)}-{format_nm(w_hi)} nm" for w_lo, w_hi in windows
+    )
+    plural = "windows" if len(windows) > 1 else "window"
+    return (
+        f"No ranking is shown: the absorb {plural} at {listed} "
+        f"lies outside the wavelengths this library has any data for "
+        f"({lo:.0f}-{hi:.0f} nm). Every molecule in it would "
+        f"score OD 0 there, which would read as 'nothing absorbs here' when "
+        f"the truth is that nothing has been measured here. That is a gap in "
+        f"the seed data, not a result. Add molecules covering the window, or "
+        f"re-run forcing the search to see the (meaningless) zeros anyway."
+    )
+
+
 class Library:
     """Thin convenience wrapper over a list of chromophores."""
 
@@ -352,6 +376,47 @@ class Library:
             c
             for c in self.chromophores
             if not (c.is_sourced or c.partially_sourced)
+        ]
+
+    def modelled_range(self) -> tuple[float, float]:
+        """The wavelength span this library says anything at all about.
+
+        A band is counted out to +/- 2 FWHM of its centre, which is where its
+        Gaussian tail stops contributing meaningfully; a measured curve is
+        counted over the range that was actually measured. Outside the span
+        returned here every molecule in the library evaluates to zero
+        absorbance -- not because nothing absorbs there, but because the seed
+        data has never looked.
+        """
+        los: list[float] = []
+        his: list[float] = []
+        for chromo in self.chromophores:
+            curve = chromo.measured
+            if curve is not None:
+                los.append(curve.lo_nm)
+                his.append(curve.hi_nm)
+            for band in chromo.bands:
+                reach = 2.0 * band.fwhm_nm
+                los.append(band.lambda_max_nm - reach)
+                his.append(band.lambda_max_nm + reach)
+        if not los:
+            return (0.0, 0.0)
+        return (min(los), max(his))
+
+    def blind_windows(self, spec) -> list[tuple[float, float]]:
+        """Absorb windows of ``spec`` that lie wholly outside the data.
+
+        Only absorb windows are reported. A *transmit* window out past the
+        data is already handled honestly by the scorer, which credits it but
+        flags the credit as unmeasured. An *absorb* window out there is not:
+        every molecule returns OD 0, and the result reads as "no molecule
+        absorbs here" when the truth is "this library cannot tell you".
+        """
+        lo, hi = self.modelled_range()
+        return [
+            (win.lo_nm, win.hi_nm)
+            for win in spec.absorb
+            if win.hi_nm < lo or win.lo_nm > hi
         ]
 
     def coverage_gaps(self, step_nm: float = 50.0) -> list[tuple[float, float]]:

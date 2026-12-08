@@ -20,7 +20,7 @@ import numpy as np
 
 from .feasibility import FeasibilityReport, check_feasibility
 from .generate import generate_candidates
-from .library import Library
+from .library import Library, blind_reason
 from .score import Evaluation
 from .search import placeholder_bias_warning, search_library, search_mixtures
 from .spec import TargetSpec, parse_spec
@@ -353,6 +353,13 @@ def run_design(
 
     if library is None:
         library = Library.load()
+
+    blind = library.blind_windows(spec)
+    if blind and not force:
+        out["stopped"] = True
+        out["stop_reason"] = blind_reason(blind, library)
+        return out
+
     max_rank = 2 if sourced_only else None
     pool = [c for c in library if max_rank is None or c.data_rank <= max_rank]
     out["searched"] = len(pool)

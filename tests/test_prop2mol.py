@@ -1396,6 +1396,91 @@ class TestConcentrationScaling(unittest.TestCase):
             self.assertIn("max_conc_M", candidate)
 
 
+class TestBlindWindows(unittest.TestCase):
+    """Refusing specs the library has no data for.
+
+    This is a distinct failure from "impossible". An impossible spec is one
+    physics forbids; a blind spec is one the seed data cannot speak to. Both
+    must stop the ranking, but for opposite reasons, and conflating them
+    would let an empty library look like a proof of impossibility.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.library = Library.load()
+
+    def test_modelled_range_is_visible_and_finite(self):
+        lo, hi = self.library.modelled_range()
+        self.assertGreater(hi, lo)
+        # The seed set is UV-vis-to-NIR dyes. If this ever reaches past ~2 um
+        # the library has changed enough that the SWIR tests below are stale.
+        self.assertLess(hi, 2000.0)
+        self.assertLessEqual(lo, 300.0)
+
+    def test_swir_absorb_window_is_blind(self):
+        """The asbestos case: 2.3 um is far past anything in the library."""
+        spec = parse_spec("absorb 2295-2365 nm to OD 2, transmit 400-700 nm at 85%")
+        self.assertEqual(self.library.blind_windows(spec), [(2295.0, 2365.0)])
+
+    def test_window_just_past_the_data_is_blind(self):
+        """Not only absurd windows -- 1000 nm is already past every band."""
+        spec = parse_spec("absorb 1000-1050 nm to OD 2, transmit 400-500 nm at 85%")
+        self.assertEqual(self.library.blind_windows(spec), [(1000.0, 1050.0)])
+
+    def test_in_range_window_is_not_blind(self):
+        spec = parse_spec("absorb 500-550 nm to OD 3, transmit 600-700 nm at 85%")
+        self.assertEqual(self.library.blind_windows(spec), [])
+
+    def test_transmit_window_past_the_data_is_not_refused(self):
+        """A pass window out there is already handled honestly by the scorer.
+
+        It is credited, but flagged as unmeasured, which is the right answer:
+        "probably transparent, nobody checked". Refusing it would reject
+        legitimate specs such as a visible blocker with an open NIR window.
+        """
+        spec = parse_spec("absorb 500-550 nm to OD 3, transmit 1500-1600 nm at 85%")
+        self.assertEqual(self.library.blind_windows(spec), [])
+
+    def test_blind_spec_returns_no_ranking(self):
+        payload = run_design(
+            "absorb 1000-1050 nm to OD 2, transmit 400-500 nm at 85%",
+            library=self.library,
+        )
+        self.assertTrue(payload["stopped"])
+        self.assertEqual(payload["candidates"], [])
+        self.assertEqual(payload["mixtures"], [])
+
+    def test_refusal_blames_the_data_not_the_molecules(self):
+        """The wording matters: this is the bug the guard exists to fix."""
+        payload = run_design(
+            "absorb 1000-1050 nm to OD 2, transmit 400-500 nm at 85%",
+            library=self.library,
+        )
+        reason = payload["stop_reason"]
+        self.assertIn("1000-1050 nm", reason)
+        self.assertIn("measured", reason)
+        self.assertIn("seed data", reason)
+
+    def test_blind_refusal_is_not_the_impossible_refusal(self):
+        """A blind spec must not be reported as physically impossible."""
+        payload = run_design(
+            "absorb 1000-1050 nm to OD 2, transmit 400-500 nm at 85%",
+            library=self.library,
+        )
+        self.assertFalse(payload["feasibility"]["impossible"])
+        self.assertNotIn("No molecule can meet", payload["stop_reason"])
+
+    def test_force_overrides_the_blind_refusal(self):
+        """--force must still show the zeros, consistent with --force elsewhere."""
+        payload = run_design(
+            "absorb 1000-1050 nm to OD 2, transmit 400-500 nm at 85%",
+            library=self.library,
+            force=True,
+        )
+        self.assertFalse(payload["stopped"])
+        self.assertTrue(payload["candidates"])
+
+
 class TestSerialization(unittest.TestCase):
     """The payload the browser receives."""
 

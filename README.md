@@ -40,7 +40,7 @@ python -m prop2mol serve
 
 The hard part of an inverse-design product is not generating candidates. It is
 not answering confidently when the answer should be "that is impossible" or "I
-don't know". Three design choices follow from that, and they are the parts of
+don't know". Four design choices follow from that, and they are the parts of
 this prototype worth keeping:
 
 **1. A physics gate runs before any search.** `feasibility.py` checks the spec
@@ -77,6 +77,21 @@ candidate, and this routinely demotes the naive top hit.
 where the linear rule actually breaks down. Every prediction carries its
 method, its provenance and its domain caveats.
 
+**4. The library distinguishes "nothing absorbs there" from "nobody looked".**
+Ask for absorption at 2.3 µm — the Mg-OH band that identifies chrysotile — and
+every molecule in the seed set returns OD 0, because the reddest one is
+indocyanine green at 780 nm and no measured curve reaches past 847 nm. Scored
+naively that comes back as sixty molecules failing the spec, which reads as a
+result about molecules. It is not; it is a hole in the data. `blind_windows()`
+compares each absorb window against the span the library actually covers
+(~200–890 nm) and refuses, naming the gap. `--force` still shows the zeros.
+
+The asymmetry is deliberate: a *pass* window out past the data is **not**
+refused. There, "probably transparent, nobody checked" is a useful answer, and
+the scorer already credits it while flagging the credit as unmeasured —
+refusing it would reject legitimate specs like a visible blocker with an open
+NIR window.
+
 ## Pipeline
 
 | Stage | Module | What it does |
@@ -84,6 +99,7 @@ method, its provenance and its domain caveats.
 | Spec | `spec.py` | Plain language → auditable `TargetSpec`. Rule-based, not an LLM. |
 | Gate | `feasibility.py` | Physical bounds. Stops impossible specs here. |
 | Forward model | `spectrum.py` | Measured curves where available, else Gaussian bands → ε(λ) → Beer–Lambert. |
+| Coverage gate | `library.py` | Refuses absorb windows outside the data's reach, instead of scoring them zero. |
 | Retrieval | `search.py` | Rank 60 known chromophores; then two-dye blends. |
 | Prediction | `predict.py` | Structure → λmax, with uncertainty and a declared domain. |
 | Generation | `generate.py` | Propose design hypotheses; rank on worst case. |
@@ -518,9 +534,10 @@ port.
 python -m unittest discover -s tests -v
 ```
 
-132 tests, all passing (112 passing and 20 skipped before you fetch the
-curves). The two worth reading are
-`TestFeasibility.test_impossible_edge_is_rejected` and
+145 tests, all passing (125 passing and 20 skipped before you fetch the
+curves). The three worth reading are
+`TestFeasibility.test_impossible_edge_is_rejected`,
+`TestBlindWindows.test_blind_refusal_is_not_the_impossible_refusal` and
 `TestRobustness.test_error_bar_demotes_fragile_candidate` — they pin the
 behaviours that make the tool honest rather than merely plausible.
 
