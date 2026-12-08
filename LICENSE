@@ -1,0 +1,44 @@
+MIT License
+
+Copyright (c) 2026 mcrolfey
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+SCOPE NOTE (not part of the licence terms)
+
+The MIT licence above covers the Prop2Mol source code, tests and
+documentation, and the tabulated values in data/chromophores.csv that are
+original to this project.
+
+It does NOT and cannot grant any rights over third-party data:
+
+  * The measured absorption curves (data/spectra/*.txt) are not distributed
+    with this repository at all. They are downloaded from PhotochemCAD and
+    FPbase by fetch_spectra.py and remain subject to whatever terms those
+    sources impose. See data/spectra/SOURCE.md.
+
+  * The literature values in data/chromophores.csv are individual measured
+    physical constants, each cited to its source by DOI. Facts of nature are
+    not themselves copyrightable, but the compilations they were read from may
+    be, and PhotochemCAD grants no data-reuse licence.
+
+If you intend to use this commercially, clear the data terms with the original
+sources rather than relying on this file.

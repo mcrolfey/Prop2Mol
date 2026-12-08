@@ -40,13 +40,13 @@ this prototype worth keeping:
 against bounds that hold for every molecule, not just the ones in the library:
 
 - A block window and a pass window cannot overlap.
-- A molecular absorption band has a minimum width (~400 cmâ»Â¹ in solution, from
+- A molecular absorption band has a minimum width (~400 cm⁻¹ in solution, from
   vibronic and solvent broadening) and smooth tails. So **OD 4 at 540 nm with
   90 % transmission 5 nm away is unachievable by any molecule** — and the right
   answer is a thin-film interference filter, because a sharp spectral edge is a
   structural effect, not a molecular one. The gate says exactly that.
-- Reaching a target OD needs ÎµÂ·cÂ·l. With a thickness and concentration ceiling
-  fixed, that implies a required Îµ; above ~5Ã—10âµ Mâ»Â¹cmâ»Â¹ no known organic
+- Reaching a target OD needs ε·c·l. With a thickness and concentration ceiling
+  fixed, that implies a required ε; above ~5×10⁵ M⁻¹cm⁻¹ no known organic
   chromophore qualifies, so the fix is a thicker layer, not a better molecule.
 
 Try it:
@@ -59,7 +59,7 @@ It refuses to rank anything and exits non-zero. Without this gate, the tool
 would have returned its least-bad dye and looked just as confident as it does
 on the solvable spec above.
 
-**2. Error bars propagate into the ranking.** A predicted Î»max has real
+**2. Error bars propagate into the ranking.** A predicted λmax has real
 uncertainty. `generate.py` scores every candidate at its prediction *and at
 both edges of its error bar*, then ranks on the **worst case**. A candidate
 whose pass window only stays open if the prediction is exact is not a real
@@ -74,11 +74,11 @@ method, its provenance and its domain caveats.
 
 | Stage | Module | What it does |
 |---|---|---|
-| Spec | `spec.py` | Plain language â†’ auditable `TargetSpec`. Rule-based, not an LLM. |
+| Spec | `spec.py` | Plain language → auditable `TargetSpec`. Rule-based, not an LLM. |
 | Gate | `feasibility.py` | Physical bounds. Stops impossible specs here. |
-| Forward model | `spectrum.py` | Measured curves where available, else Gaussian bands â†’ Îµ(Î») â†’ Beer–Lambert. |
+| Forward model | `spectrum.py` | Measured curves where available, else Gaussian bands → ε(λ) → Beer–Lambert. |
 | Retrieval | `search.py` | Rank 60 known chromophores; then two-dye blends. |
-| Prediction | `predict.py` | Structure â†’ Î»max, with uncertainty and a declared domain. |
+| Prediction | `predict.py` | Structure → λmax, with uncertainty and a declared domain. |
 | Generation | `generate.py` | Propose design hypotheses; rank on worst case. |
 | Scoring | `score.py` | Solve for the best concentration; aggregate strictly; report measured coverage. |
 
@@ -100,10 +100,10 @@ Two scoring details that change what the ranking means:
   symmetric in energy is skewed in wavelength, and the skew grows toward the
   red. Modelling in nm is a common and avoidable error; there is a test
   pinning the asymmetry.
-- Beer–Lambert: `A = ÎµÂ·cÂ·l`, `T = 10^-A`. Absorbances of independent species
+- Beer–Lambert: `A = ε·c·l`, `T = 10^-A`. Absorbances of independent species
   add, which is why `evaluate_mixture` can cover a block window wider than any
   single band.
-- Band area â†” oscillator strength, so `Band.from_oscillator_strength`
+- Band area ↔ oscillator strength, so `Band.from_oscillator_strength`
   conserves intensity: double the width, halve the peak.
 - Woodward–Fieser rules for dienes and enones, implemented with their real
   increments and confined to their real domain.
@@ -115,8 +115,8 @@ band** rather than per molecule:
 
 | Tier | Count | Meaning |
 |---|---|---|
-| `measured_database` | 30 | PhotochemCAD: measured absorption, Îµ directly |
-| `measured_absorption` | 2 | FPbase: measured absorption, normalised Ã— scaleFactor |
+| `measured_database` | 30 | PhotochemCAD: measured absorption, ε directly |
+| `measured_absorption` | 2 | FPbase: measured absorption, normalised × scaleFactor |
 | `excitation_proxy` | 1 | FPbase: an **excitation** spectrum standing in for absorption |
 | `mixed` | 5 | Measured maximum + a recalled secondary band |
 | `literature_approx` | 22 | Recalled, **no citable source**. Placeholders. |
@@ -142,29 +142,29 @@ This is the concrete argument for doing it. Recalled values vs measured:
 
 | Compound | Recalled | Measured (PhotochemCAD) | Error |
 |---|---|---|---|
-| Anthracene | 375 nm, Îµ 7,900 | **356.25 nm, Îµ 9,700** | 19 nm |
+| Anthracene | 375 nm, ε 7,900 | **356.25 nm, ε 9,700** | 19 nm |
 | Nile red (both in dioxane) | 552 nm | **519.4 nm** | 33 nm |
-| Fluorescein | 490 nm, Îµ 76,900 | **500.25 nm, Îµ 92,300** | 10 nm, 20 % |
-| Crystal violet | Îµ 100,000 | **Îµ 75,800** | 32 % |
-| Malachite green | Îµ 149,000 | **Îµ 77,200** | 93 % |
+| Fluorescein | 490 nm, ε 76,900 | **500.25 nm, ε 92,300** | 10 nm, 20 % |
+| Crystal violet | ε 100,000 | **ε 75,800** | 32 % |
+| Malachite green | ε 149,000 | **ε 77,200** | 93 % |
 | Rhodamine B | 554 nm | **542.75 nm** | 11 nm |
 | Coumarin 343 | CAS 55804-67-1 | **CAS 55804-65-4** | wrong compound |
 
 On the 532 nm laser-blocker spec, the top three went from Cy3 / acridine
-orange / Î²-carotene (all recalled) to **rhodamine 6G / eosin Y / rhodamine B**
+orange / β-carotene (all recalled) to **rhodamine 6G / eosin Y / rhodamine B**
 (all measured) — and rhodamine 6G does it at 0.00028 M where the old answer
-needed 0.0021 M, a 7.5Ã— lower dye loading. The recalled data was not merely
+needed 0.0021 M, a 7.5× lower dye loading. The recalled data was not merely
 imprecise; it pointed at the wrong molecules.
 
 ## Measured curves, not Gaussian placeholders
 
 `data/spectra/` holds the **full measured absorption curve** for each of the 35
 sourced compounds, downloaded from PhotochemCAD. Where a curve exists it drives
-Îµ(Î») directly and the Gaussian band model is not used. See
+ε(λ) directly and the Gaussian band model is not used. See
 [data/spectra/SOURCE.md](data/spectra/SOURCE.md) for provenance and the
 unresolved licence question.
 
-This mattered more than the Î»max corrections did:
+This mattered more than the λmax corrections did:
 
 - **The Gaussian model was systematically over-optimistic.** On the 532 nm
   blocker spec, placeholder bands reported **100 %** transmission in the pass
@@ -182,9 +182,9 @@ Three properties of real data are handled explicitly rather than assumed away
 
 | Reality | Handling |
 |---|---|
-| Negative Îµ from baseline drift (19 of 35 files, down to âˆ’1323) | Clamped to zero on load; count and raw minimum retained and reported |
+| Negative ε from baseline drift (19 of 35 files, down to −1323) | Clamped to zero on load; count and raw minimum retained and reported |
 | Non-uniform grids (1.0 nm, 0.25 nm, nile red ~0.28 nm) | Interpolation uses the actual abscissa, never an assumed step |
-| Ranges vary (230–340 nm to 200–800 nm) | Îµ = 0 outside the range, but scoring **warns** that it is assumed, not known |
+| Ranges vary (230–340 nm to 200–800 nm) | ε = 0 outside the range, but scoring **warns** that it is assumed, not known |
 
 That last one is the important one. Outside a curve's measured range, an
 uncovered pass window would otherwise look perfectly transparent when in truth
@@ -205,12 +205,12 @@ perylene                         435.75nm    252.75nm     52,299       38,500
 
 For these four the tabulated field is the *visible* band; for acridine orange
 (270.5 nm), alizarin (248 nm) and pyrene (241 nm) it is the UV global maximum
-instead. A pipeline keyed on "the Î»max" would rank dyes by UV absorption while
+instead. A pipeline keyed on "the λmax" would rank dyes by UV absorption while
 claiming to design a visible filter — and would have no way to notice.
 
 `python -m prop2mol validate` prints this comparison and the clamped-negatives
-report. The `eps at tab.` column also confirms the transcription: the curve's Îµ
-at the tabulated wavelength matches the tabulated Îµ, so the mismatch is a real
+report. The `eps at tab.` column also confirms the transcription: the curve's ε
+at the tabulated wavelength matches the tabulated ε, so the mismatch is a real
 property of the database, not a transcription error.
 
 ### The cyanines, and a measurement that is not the one we want
@@ -227,18 +227,18 @@ substituting one for the other, Cy7 gets its own provenance tier
 (`excitation_proxy`) and every result that uses it carries a CAVEAT. The shape
 is indicative, not quantitative.
 
-**Two authoritative sources disagree on Îµ by 10 %.** Cross-checking FPbase
+**Two authoritative sources disagree on ε by 10 %.** Cross-checking FPbase
 against Lumiprobe's product data:
 
-| Dye | Lumiprobe Î»abs | Lumiprobe Îµ | FPbase Î» | FPbase Îµ |
+| Dye | Lumiprobe λabs | Lumiprobe ε | FPbase λ | FPbase ε |
 |---|---|---|---|---|
 | Cyanine3 | 555 nm | 150,000 | 554 nm | **136,000** |
 | Cyanine5 | 646 nm | 250,000 | 644 nm | 250,000 |
 | Cyanine7 | 750 nm | 199,000 | 749 nm | 200,000 |
 
-Maxima agree within 1–2 nm; Cy3's Îµ does not. Îµ is the less reliable quantity
+Maxima agree within 1–2 nm; Cy3's ε does not. ε is the less reliable quantity
 even when both sources look authoritative — and since scoring solves for
-concentration, a 10 % Îµ error is a 10 % error in the dye loading the tool
+concentration, a 10 % ε error is a 10 % error in the dye loading the tool
 recommends. Lumiprobe states **no solvent** for any of these, so the cyanine
 rows record solvent as `not stated`.
 
@@ -337,7 +337,7 @@ prediction; evidence reports separately how much to trust it.
 ### Licensing caveat
 
 PhotochemCAD's pages carry a software warranty disclaimer but **no explicit
-data-reuse licence**; the site is Â© 1998–2026 Lindsey, Taniguchi & Du, Lindsey
+data-reuse licence**; the site is © 1998–2026 Lindsey, Taniguchi & Du, Lindsey
 Lab, NC State. Redistributing these values in a product would need permission
 clarified with the authors.
 
@@ -360,10 +360,18 @@ different matter from redistributing whole datasets, but if this ever becomes a
 product rather than a prototype, that distinction is worth putting to a lawyer
 rather than to me.
 
+### This project's own licence
+
+The code, tests and docs are [MIT](LICENSE). That covers what this project
+wrote; it cannot and does not grant rights over the third-party data described
+above, which is precisely why the curves are fetched rather than shipped. The
+`LICENSE` file carries a scope note spelling out that boundary, so nobody
+reads the MIT grant as permission over PhotochemCAD's or FPbase's data.
+
 ## What is still not real, stated plainly
 
 - **The 25 unsourced molecules still use Gaussian placeholders** for width, and
-  often for Îµ, with all the over-optimism the curves just exposed. They are
+  often for ε, with all the over-optimism the curves just exposed. They are
   ranked in the same list as measured compounds — flagged, but not penalised. A
   production version should either penalise them or refuse to rank them against
   measured data at all.
@@ -375,24 +383,24 @@ rather than to me.
   zero there.** That direction is conservative, so it needs no correction —
   but it does mean a spec reaching past every curve is unsatisfiable rather
   than merely uncertain.
-- **Îµ is a class placeholder on unsourced rows.** Where the CSV is blank, the
+- **ε is a class placeholder on unsourced rows.** Where the CSV is blank, the
   loader substitutes a default and records it in `extra["estimated_fields"]`,
-  which surfaces in every result. A candidate's rank depends on Îµ as much as on
-  Î»max.
+  which surfaces in every result. A candidate's rank depends on ε as much as on
+  λmax.
 - **Solvent mismatch is unmodelled.** Measured values come in whatever solvent
   the measurement used — ethanol, PBS, pyridine, cyclohexane. A real filter is
   a solid film, which is a different environment again, typically red-shifted
   and broadened. The solvent is recorded and reported, but no correction is
   applied.
 - **Generated candidates are design hypotheses, not molecules.** A chromophore
-  family plus a substitution pattern with a predicted Î»max. The SMILES sketches
+  family plus a substitution pattern with a predicted λmax. The SMILES sketches
   for the streptocyanine series are real structures for that class; nothing
   else is a concrete structure.
 - **Nothing is checked for synthesisability, photostability, solubility or
   toxicity.** `design_risk_notes` names each of these on every candidate rather
   than omitting them.
 - **Absorption only.** No refractive index, no reflection, no scattering, no
-  aggregation. Absorption and n(Î») are linked by the Kramers–Kronig relations,
+  aggregation. Absorption and n(λ) are linked by the Kramers–Kronig relations,
   so a strong narrow band always brings strong dispersion beside it — flagged
   in every report, not modelled.
 - **No RDKit.** Not installed here, so SMILES are carried as strings and never
@@ -479,8 +487,8 @@ Next, in order of value:
    wording in one section, CC BY-SA 4.0 in another). Share-alike in particular
    would have product implications. This is a blocker for anything shipped,
    not a formality — see [data/spectra/SOURCE.md](data/spectra/SOURCE.md).
-2. **Resolve the Cy3 Îµ disagreement** and find a real absorption spectrum for
-   Cy7 and an Îµ for indocyanine green. Primary literature or a measured
+2. **Resolve the Cy3 ε disagreement** and find a real absorption spectrum for
+   Cy7 and an ε for indocyanine green. Primary literature or a measured
    spectrum from a supplier that states its solvent.
 3. **Add the adjacent PhotochemCAD databases**: Natural Chlorophylls (fixes
    chlorophyll a), Carotenoids (121 entries, fixes lycopene).
@@ -489,7 +497,7 @@ Next, in order of value:
    per-row provenance check.
 5. **Scale beyond curated sets.** PubChem and the NIST Chemistry WebBook for
    breadth; the dye/chromophore collections curated for ML work hold tens of
-   thousands of Î»max/Îµ records with solvent.
+   thousands of λmax/ε records with solvent.
 6. **The proprietary move:** a vision model that digitises spectra from plots
    in papers and patents, with an LLM extracting the measurement conditions.
    Millions of spectra exist only as figures. That database is a better moat
@@ -501,7 +509,7 @@ Next, in order of value:
 
 1. **Real data** (above). Everything downstream is limited by it.
 2. **Swap the predictor.** `predict.py` is a clean seam: anything exposing
-   `structure -> Prediction(Î»max, uncertainty, provenance)` drops in. Options,
+   `structure -> Prediction(λmax, uncertainty, provenance)` drops in. Options,
    cheapest first: a trained ML model on SMILES (milliseconds), semi-empirical
    sTDA-xTB (seconds), TD-DFT (minutes to hours). Keep the uncertainty — the
    worst-case ranking depends on it.
@@ -524,7 +532,7 @@ Next, in order of value:
 Not in inventing molecules or recalling their spectra — it will confidently
 make both up. The spec parser here is deliberately rule-based so the
 requirement stays auditable and correctable. An LLM is a good **front end**
-(messy phrasing â†’ this structure, shown back for confirmation), a good
+(messy phrasing → this structure, shown back for confirmation), a good
 **orchestrator** (sequencing retrieval, prediction, validation), and a good
 **explainer** of results. The VLM job — digitising spectra from published
 figures — is the highest-value AI piece in the whole design.
