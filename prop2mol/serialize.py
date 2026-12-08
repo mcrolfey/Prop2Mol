@@ -95,9 +95,14 @@ def _round(value: float, digits: int = 4) -> float:
     return 0.0 if out == 0 else out
 
 
-def _window_to_dict(win) -> dict:
+def _window_to_dict(win, weight: float = 1.0) -> dict:
     return {
         "kind": win.kind,
+        # Carried so the UI can re-aggregate the score itself when the user
+        # overrides the concentration. Without the weights it could only
+        # recompute the per-window numbers, not the single figure they roll
+        # up into, and the two would drift apart on screen.
+        "weight": _round(weight, 4),
         "lo_nm": _round(win.lo_nm, 2),
         "hi_nm": _round(win.hi_nm, 2),
         "required": _round(win.required, 4),
@@ -259,7 +264,14 @@ def evaluation_to_dict(
         "evidence": _round(result.evidence, 4),
         "verdict": _verdict(result),
         "provenance": _provenance_for(result),
-        "windows": [_window_to_dict(w) for w in result.windows],
+        "windows": [
+            _window_to_dict(w, wt)
+            for w, wt in zip(
+                result.windows,
+                result.weights or [1.0] * len(result.windows),
+            )
+        ],
+        "max_conc_M": _round(spec.max_conc_M, 10),
         "notes": list(result.notes),
         "measured_spans": _measured_spans(result),
         "is_mixture": result.candidate is None and bool(result.components),

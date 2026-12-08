@@ -26,7 +26,84 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const state = {
   payload: null,
   selected: null, // {group: "candidates"|"mixtures", index: n}
+  concOverride: null, // mol/L, or null to use the candidate's own optimum
 };
+
+/* Decades of concentration the slider spans below the spec's ceiling. Matches
+ * the range the server scans when it solves for the optimum, so the slider
+ * cannot wander somewhere the ranking never considered. */
+const CONC_DECADES = 8;
+const SLIDER_STEPS = 400;
+
+/* Recompute a candidate at a different loading, in the browser.
+ *
+ * Legitimate only because Beer-Lambert is linear in concentration: A = eps*c*l,
+ * so absorbance at any loading is the absorbance already computed times a
+ * constant. Crucially the worst point in each window does not move either --
+ * scaling by a positive constant cannot change which wavelength is the
+ * extremum -- so there is nothing to re-search, only to rescale. Both
+ * properties are pinned by tests in TestConcentrationScaling; if either
+ * stopped holding, this function would quietly start lying.
+ */
+function rescale(result, conc) {
+  const factor = conc / result.conc_M;
+  const windows = result.windows.map((win) => {
+    let achieved;
+    if (win.kind === "absorb") {
+      achieved = win.achieved * factor;
+    } else {
+      // Transmittance is not linear, but the absorbance behind it is.
+      const od = -Math.log10(Math.max(win.achieved, 1e-300));
+      achieved = Math.pow(10, -od * factor);
+    }
+    const satisfaction = win.required > 0
+      ? Math.min(1, achieved / win.required)
+      : 1;
+    const met = satisfaction >= 1 - 1e-9;
+    return Object.assign({}, win, {
+      achieved,
+      satisfaction,
+      met,
+      certified: met && win.coverage >= 1 - 1e-9,
+      unearned_credit: win.kind === "transmit" && win.coverage < 1 - 1e-9,
+    });
+  });
+
+  // Weighted geometric mean, the same aggregation the server uses: a
+  // violated window must not be averaged away by a satisfied one.
+  let logSum = 0;
+  let totalWeight = 0;
+  for (const win of windows) {
+    const weight = win.weight || 1;
+    logSum += weight * Math.log(Math.max(win.satisfaction, 1e-6));
+    totalWeight += weight;
+  }
+  const score = totalWeight > 0 ? Math.exp(logSum / totalWeight) : 0;
+
+  const curve = result.curve ? {
+    wavelength_nm: result.curve.wavelength_nm,
+    absorbance: result.curve.absorbance.map((a) => a * factor),
+  } : null;
+
+  return { conc, factor, windows, score, curve };
+}
+
+/* The candidate as currently shown: at its optimum, or at the override. */
+function currentView() {
+  const sel = selectedSeries();
+  if (!sel) return null;
+  if (state.concOverride === null) {
+    return {
+      conc: sel.conc_M,
+      factor: 1,
+      windows: sel.windows,
+      score: sel.score,
+      curve: sel.curve || null,
+      isOptimum: true,
+    };
+  }
+  return Object.assign(rescale(sel, state.concOverride), { isOptimum: false });
+}
 
 function el(id) {
   return document.getElementById(id);
@@ -239,14 +316,22 @@ function drawPlot() {
     if (!s.curve || s === sel) continue;
     root.appendChild(curvePath(s.curve, x, y, "#46545f", 1, 0.75));
   }
-  // Selected curve on top.
-  if (sel && sel.curve) {
+  // Selected curve on top, at whatever loading is currently shown.
+  const view = currentView();
+  if (sel && view && view.curve) {
     const tone = sel.provenance && sel.provenance.tone === "measured"
       ? "#4fc3a1" : "#d9a84e";
-    root.appendChild(curvePath(sel.curve, x, y, tone, 2.1, 1));
+
+    // When the loading is overridden, keep the optimum on screen as a dotted
+    // ghost. The slider is only interesting as a comparison: without the
+    // reference you cannot see what the override cost or bought.
+    if (!view.isOptimum && sel.curve) {
+      root.appendChild(curvePath(sel.curve, x, y, tone, 1.2, 0.45, "4 3"));
+    }
+    root.appendChild(curvePath(view.curve, x, y, tone, 2.1, 1));
 
     // Worst point per window: where the requirement is nearest to failing.
-    for (const win of sel.windows) {
+    for (const win of view.windows) {
       const od = win.kind === "absorb"
         ? win.achieved
         : -Math.log10(Math.max(win.achieved, 1e-9));
@@ -282,7 +367,102 @@ function drawPlot() {
   legend.appendChild(marker);
 }
 
-function curvePath(curve, x, y, stroke, width, opacity) {
+/* ------------------------------------------------- concentration slider */
+
+function concBounds() {
+  const sel = selectedSeries();
+  if (!sel) return null;
+  // Ceiling comes from the spec, so the slider cannot propose a loading the
+  // ranking itself would have refused as beyond dye solubility.
+  const ceiling = sel.max_conc_M || state.payload.spec.max_conc_M;
+  return { hi: Math.log10(ceiling), lo: Math.log10(ceiling) - CONC_DECADES };
+}
+
+function sliderToConc(position) {
+  const bounds = concBounds();
+  if (!bounds) return null;
+  const span = bounds.hi - bounds.lo;
+  return Math.pow(10, bounds.lo + (position / SLIDER_STEPS) * span);
+}
+
+function concToSlider(conc) {
+  const bounds = concBounds();
+  if (!bounds) return 0;
+  const span = bounds.hi - bounds.lo;
+  const fraction = (Math.log10(conc) - bounds.lo) / span;
+  return Math.round(Math.min(1, Math.max(0, fraction)) * SLIDER_STEPS);
+}
+
+function arrow(now, before, higherIsBetter) {
+  if (Math.abs(now - before) < 1e-9) return "flat";
+  const better = higherIsBetter ? now > before : now < before;
+  return better ? "up" : "down";
+}
+
+function renderConcControl() {
+  const sel = selectedSeries();
+  const control = el("conc-control");
+  if (!sel || !sel.curve) {
+    control.classList.add("hidden");
+    return;
+  }
+  control.classList.remove("hidden");
+
+  const view = currentView();
+  const slider = el("conc-slider");
+  slider.max = String(SLIDER_STEPS);
+  slider.value = String(concToSlider(view.conc));
+
+  const value = el("conc-value");
+  value.textContent = view.isOptimum
+    ? `${formatConc(view.conc)} (its optimum)`
+    : `${formatConc(view.conc)} — ${formatFactor(view.factor)} the optimum`;
+  value.className = "conc-value" + (view.isOptimum ? "" : " overridden");
+
+  const effect = el("conc-effect");
+  clear(effect);
+  const row = tag("div", "effect");
+
+  const scoreSpan = tag("span");
+  scoreSpan.appendChild(tag("span", "label", "score "));
+  scoreSpan.appendChild(tag("span",
+    view.isOptimum ? "flat" : arrow(view.score, sel.score, true),
+    view.score.toFixed(3)));
+  if (!view.isOptimum) {
+    scoreSpan.appendChild(tag("span", "label", ` (optimum ${sel.score.toFixed(3)})`));
+  }
+  row.appendChild(scoreSpan);
+
+  for (let i = 0; i < view.windows.length; i += 1) {
+    const win = view.windows[i];
+    const base = sel.windows[i];
+    const span = tag("span");
+    if (win.kind === "absorb") {
+      span.appendChild(tag("span", "label",
+        `block ${win.lo_nm}-${win.hi_nm} `));
+      span.appendChild(tag("span",
+        view.isOptimum ? "flat" : arrow(win.achieved, base.achieved, true),
+        `OD ${win.achieved.toFixed(2)}`));
+    } else {
+      span.appendChild(tag("span", "label",
+        `pass ${win.lo_nm}-${win.hi_nm} `));
+      span.appendChild(tag("span",
+        view.isOptimum ? "flat" : arrow(win.achieved, base.achieved, true),
+        `T ${(100 * win.achieved).toFixed(1)}%`));
+    }
+    span.appendChild(tag("span", win.met ? "label" : "down",
+      win.met ? " ok" : " FAILS"));
+    row.appendChild(span);
+  }
+  effect.appendChild(row);
+}
+
+function formatFactor(factor) {
+  if (factor >= 1) return `${factor.toPrecision(3).replace(/\.?0+$/, "")}×`;
+  return `1/${(1 / factor).toPrecision(3).replace(/\.?0+$/, "")} of`;
+}
+
+function curvePath(curve, x, y, stroke, width, opacity, dash) {
   const parts = [];
   const wl = curve.wavelength_nm;
   const od = curve.absorbance;
@@ -296,6 +476,7 @@ function curvePath(curve, x, y, stroke, width, opacity) {
     "stroke-width": width,
     "stroke-opacity": opacity,
     "stroke-linejoin": "round",
+    "stroke-dasharray": dash || null,
   });
 }
 
@@ -362,7 +543,11 @@ function resultCard(result, index, group) {
   }
   card.addEventListener("click", () => {
     state.selected = { group, index };
+    // Each candidate has its own optimum, so an override carried over from
+    // the previous one would be meaningless here.
+    state.concOverride = null;
     renderResults();
+    renderConcControl();
     drawPlot();
   });
 
@@ -519,6 +704,7 @@ function renderFeasibility(payload) {
 
 function renderPayload(payload) {
   state.payload = payload;
+  state.concOverride = null;
   state.selected = (payload.candidates && payload.candidates.length)
     ? { group: "candidates", index: 0 }
     : (payload.mixtures && payload.mixtures.length
@@ -530,6 +716,7 @@ function renderPayload(payload) {
 
   if (selectedSeries()) {
     show("plot-panel");
+    renderConcControl();
     drawPlot();
   } else {
     hide("plot-panel");
@@ -678,6 +865,18 @@ async function toggleLibrary() {
 
 el("run").addEventListener("click", runDesign);
 el("show-library").addEventListener("click", toggleLibrary);
+el("conc-slider").addEventListener("input", (event) => {
+  const conc = sliderToConc(Number(event.target.value));
+  if (conc === null) return;
+  state.concOverride = conc;
+  renderConcControl();
+  drawPlot();
+});
+el("conc-reset").addEventListener("click", () => {
+  state.concOverride = null;
+  renderConcControl();
+  drawPlot();
+});
 el("request").addEventListener("keydown", (event) => {
   if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) runDesign();
 });

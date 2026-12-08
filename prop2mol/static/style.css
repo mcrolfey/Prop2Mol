@@ -265,6 +265,41 @@ pre {
 }
 .molmeta a { color: var(--sourced); }
 
+/* -- concentration slider ---------------------------------------------- */
+.conc {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  padding: 11px 14px 13px;
+  margin: 12px 0 14px;
+}
+.conc-head { display: flex; align-items: baseline; gap: 12px; }
+.conc-head .field-label { margin-bottom: 0; }
+.conc-value {
+  font: 13px ui-monospace, Consolas, monospace;
+  color: var(--text);
+}
+.conc-value.overridden { color: var(--unverified); }
+.conc input[type="range"] {
+  width: 100%;
+  margin: 9px 0 2px;
+  accent-color: var(--sourced);
+}
+.conc .note-dim { margin-bottom: 6px; }
+
+.effect {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  font: 13px ui-monospace, Consolas, monospace;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.effect .label { color: var(--faint); }
+.effect .up { color: var(--certified); }
+.effect .down { color: var(--bad); }
+.effect .flat { color: var(--dim); }
+
 /* -- plot -------------------------------------------------------------- */
 #plot-holder svg { width: 100%; height: auto; display: block; }
 .legend {

@@ -1228,6 +1228,121 @@ class TestAbsorberStrengthBound(unittest.TestCase):
         )
 
 
+class TestConcentrationScaling(unittest.TestCase):
+    """The invariants the UI's concentration slider relies on.
+
+    The slider recomputes everything in the browser instead of asking the
+    server, which is only legitimate because Beer-Lambert is linear in
+    concentration: A = eps*c*l. Two consequences are load-bearing, and if
+    either ever stopped holding the slider would quietly start lying.
+
+    1. Absorbance scales exactly with concentration, so a curve computed at
+       one loading can be rescaled to any other without re-evaluating eps.
+    2. The worst wavelength in a window does not move. Scaling by a positive
+       constant cannot change which point is the extremum, so the slider never
+       has to re-search the window -- it just rescales the value already
+       found.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.library = Library.load()
+        cls.chromo = cls.library.by_name("rhodamine 6G")
+        cls.spec = parse_spec(
+            "absorb 520-545 nm to OD 4, transmit above 600 nm at 80%"
+        )
+
+    def test_absorbance_scales_linearly(self):
+        base = evaluate(self.chromo, self.spec, conc_M=1e-5)
+        doubled = evaluate(self.chromo, self.spec, conc_M=2e-5)
+        for low, high in zip(base.windows, doubled.windows):
+            if low.kind != "absorb":
+                continue
+            self.assertAlmostEqual(high.achieved, 2.0 * low.achieved, places=6)
+
+    def test_worst_wavelength_does_not_move_with_concentration(self):
+        concentrations = [1e-7, 1e-6, 1e-5, 1e-4, 1e-3]
+        reference = evaluate(self.chromo, self.spec, conc_M=concentrations[0])
+        for conc in concentrations[1:]:
+            result = evaluate(self.chromo, self.spec, conc_M=conc)
+            for ref_win, win in zip(reference.windows, result.windows):
+                self.assertAlmostEqual(
+                    win.worst_nm, ref_win.worst_nm, places=6,
+                    msg=(
+                        "the extremum moved with concentration; the UI's "
+                        "slider assumes it cannot"
+                    ),
+                )
+
+    def test_transmittance_follows_from_the_scaled_absorbance(self):
+        """T = 10^-A at the new loading, which is what the browser computes."""
+        base = evaluate(self.chromo, self.spec, conc_M=1e-5)
+        factor = 3.0
+        scaled = evaluate(self.chromo, self.spec, conc_M=3e-5)
+        for low, high in zip(base.windows, scaled.windows):
+            if low.kind != "transmit":
+                continue
+            od_low = -math.log10(max(low.achieved, 1e-300))
+            predicted = 10.0 ** (-od_low * factor)
+            self.assertAlmostEqual(high.achieved, predicted, places=6)
+
+    def test_browser_rescaling_matches_the_server(self):
+        """Mirror of the JS ``rescale()``, checked against real evaluation.
+
+        The slider's arithmetic lives in app.js, so it is duplicated logic in
+        a language the test suite cannot run. This reimplements it exactly and
+        holds it against ``evaluate`` at a fixed loading across five decades.
+        If someone changes the scoring in Python and not in the browser, the
+        page would keep drawing confident numbers that no longer match what
+        the ranking means -- this is what catches that.
+        """
+        optimum = evaluate(self.chromo, self.spec)
+        weights = optimum.weights or [1.0] * len(optimum.windows)
+
+        for conc in (1e-6, 1e-5, 1e-4, 1e-3, 1e-2):
+            factor = conc / optimum.conc_M
+            server = evaluate(self.chromo, self.spec, conc_M=conc)
+
+            log_sum = 0.0
+            total_weight = 0.0
+            for win, base, weight in zip(server.windows, optimum.windows, weights):
+                if base.kind == "absorb":
+                    achieved = base.achieved * factor
+                else:
+                    od = -math.log10(max(base.achieved, 1e-300))
+                    achieved = 10.0 ** (-od * factor)
+                self.assertAlmostEqual(
+                    achieved, win.achieved, places=6,
+                    msg=f"{base.kind} window diverged at {conc:g} M",
+                )
+                satisfaction = (
+                    min(1.0, achieved / base.required)
+                    if base.required > 0 else 1.0
+                )
+                log_sum += weight * math.log(max(satisfaction, 1e-6))
+                total_weight += weight
+
+            predicted_score = math.exp(log_sum / total_weight)
+            self.assertAlmostEqual(
+                predicted_score, server.score, places=6,
+                msg=f"aggregate score diverged at {conc:g} M",
+            )
+
+    def test_windows_carry_their_weight_in_the_payload(self):
+        payload = run_design(
+            "absorb 520-545 nm to OD 4, transmit above 600 nm at 80%",
+            library=self.library,
+        )
+        for candidate in payload["candidates"]:
+            self.assertEqual(
+                len(candidate["windows"]), len(self.spec.absorb) + len(self.spec.transmit)
+            )
+            for window in candidate["windows"]:
+                self.assertIn("weight", window)
+                self.assertGreater(window["weight"], 0)
+            self.assertIn("max_conc_M", candidate)
+
+
 class TestSerialization(unittest.TestCase):
     """The payload the browser receives."""
 

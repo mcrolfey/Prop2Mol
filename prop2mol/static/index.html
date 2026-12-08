@@ -59,6 +59,21 @@
     OD 4 means 0.01% transmission and would be invisible on a linear one.
     Shaded blocks are <strong>forbidden regions</strong>: a curve entering one
     is failing that requirement there.</p>
+  <div id="conc-control" class="conc hidden">
+    <div class="conc-head">
+      <label class="field-label" for="conc-slider">Dye loading</label>
+      <span id="conc-value" class="conc-value"></span>
+      <span class="spacer"></span>
+      <button id="conc-reset" class="quiet">Back to the optimum</button>
+    </div>
+    <input type="range" id="conc-slider" min="0" max="400" value="200"
+      aria-label="dye concentration">
+    <p class="note-dim">Each candidate is ranked at its own best loading.
+      Drag to override it and watch the trade-off: more dye deepens the block
+      window and closes the pass window at the same time.</p>
+    <div id="conc-effect"></div>
+  </div>
+
   <div id="plot-holder"></div>
   <div id="plot-legend" class="legend"></div>
 </section>

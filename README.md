@@ -483,6 +483,31 @@ as a chip in the card, not in a tooltip. A blend reports the tier of its
 *weakest* component, since one measured dye must not disguise an invented
 partner.
 
+**The dye-loading slider** overrides the concentration the ranking solved for,
+and shows what the override costs. Taking rhodamine 6G off its optimum of
+500 µM:
+
+| Loading | Score | Block 520–545 | Pass 600–1100 |
+|---|---|---|---|
+| 79 µM (1/6.3×) | 0.436 | OD 0.76 **fails** | T 98.8% ok |
+| 500 µM (optimum) | 1.000 | OD 4.79 ok | T 92.9% ok |
+| 3.97 mM (7.9×) | 0.835 | OD 38.1 ok | T 55.8% **fails** |
+
+That is the whole reason concentration is solved for rather than assumed: the
+optimum is a genuine balance point with a different failure on each side, and
+the slider makes it something you can feel rather than take on trust. The
+optimum stays on the chart as a dotted ghost curve while you drag, because the
+override is only informative as a comparison.
+
+It recomputes in the browser with no round trip, which is legitimate only
+because Beer–Lambert is linear in concentration: absorbance scales by a
+constant, and the worst wavelength in a window cannot move, since scaling by a
+positive constant does not change which point is the extremum. Both
+properties are pinned in `TestConcentrationScaling`, along with a test that
+reimplements the browser's arithmetic in Python and holds it against real
+`evaluate()` calls across five decades — the slider's maths lives in
+JavaScript, where the suite cannot otherwise reach it.
+
 `--host` exists and is a foot-gun: there is no authentication, so binding
 anything but loopback publishes the whole library to whoever can reach the
 port.
@@ -493,7 +518,7 @@ port.
 python -m unittest discover -s tests -v
 ```
 
-127 tests, all passing (107 passing and 20 skipped before you fetch the
+132 tests, all passing (112 passing and 20 skipped before you fetch the
 curves). The two worth reading are
 `TestFeasibility.test_impossible_edge_is_rejected` and
 `TestRobustness.test_error_bar_demotes_fragile_candidate` — they pin the
