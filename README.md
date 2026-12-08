@@ -534,7 +534,7 @@ port.
 python -m unittest discover -s tests -v
 ```
 
-145 tests, all passing (125 passing and 20 skipped before you fetch the
+147 tests, all passing (127 passing and 20 skipped before you fetch the
 curves). The three worth reading are
 `TestFeasibility.test_impossible_edge_is_rejected`,
 `TestBlindWindows.test_blind_refusal_is_not_the_impossible_refusal` and

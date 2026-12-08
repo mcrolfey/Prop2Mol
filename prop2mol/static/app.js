@@ -696,10 +696,24 @@ function renderFeasibility(payload) {
     }
     host.appendChild(box);
   }
-  if (payload.stopped) {
+  // Only a physics refusal belongs under the physics heading. A coverage
+  // refusal gets its own panel; see renderCoverage.
+  if (payload.stopped && payload.stop_kind !== "no_data") {
     host.appendChild(banner("stop", "Stopped before searching",
       payload.stop_reason));
   }
+}
+
+function renderCoverage(payload) {
+  if (payload.stop_kind !== "no_data") {
+    hide("coverage-panel");
+    return;
+  }
+  show("coverage-panel");
+  const host = el("coverage-body");
+  clear(host);
+  host.appendChild(banner("stop", "Stopped: no data in this window",
+    payload.stop_reason));
 }
 
 function renderPayload(payload) {
@@ -712,6 +726,7 @@ function renderPayload(payload) {
 
   renderSpec(payload);
   renderFeasibility(payload);
+  renderCoverage(payload);
   renderResults();
 
   if (selectedSeries()) {

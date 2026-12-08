@@ -39,7 +39,7 @@ from prop2mol.predict import (
 from prop2mol.score import evaluate, evaluate_mixture
 from prop2mol.search import placeholder_bias_warning, search_library
 from prop2mol.serialize import PROVENANCE_TIERS, run_design
-from prop2mol.webui import build_handler
+from prop2mol.webui import STATIC_DIR, build_handler
 from prop2mol.spec import (
     AbsorbWindow,
     SpecParseError,
@@ -1469,6 +1469,33 @@ class TestBlindWindows(unittest.TestCase):
         )
         self.assertFalse(payload["feasibility"]["impossible"])
         self.assertNotIn("No molecule can meet", payload["stop_reason"])
+
+    def test_stop_kind_separates_the_two_refusals(self):
+        """The front end picks its panel off this field, so it must be exact."""
+        blind = run_design(
+            "absorb 1000-1050 nm to OD 2, transmit 400-500 nm at 85%",
+            library=self.library,
+        )
+        impossible = run_design(
+            "absorb 500-520 nm to OD 3, transmit 510-530 nm at 90%",
+            library=self.library,
+        )
+        ok = run_design(
+            "absorb 500-550 nm to OD 3, transmit 600-700 nm at 85%",
+            library=self.library,
+        )
+        self.assertEqual(blind["stop_kind"], "no_data")
+        self.assertEqual(impossible["stop_kind"], "impossible")
+        self.assertIsNone(ok["stop_kind"])
+
+    def test_coverage_panel_is_separate_from_the_physics_panel(self):
+        """A data gap must not be presented under the physics heading."""
+        page = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+        script = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+        self.assertIn('id="coverage-panel"', page)
+        self.assertIn("renderCoverage", script)
+        # The physics panel must opt out of the no_data case explicitly.
+        self.assertIn('payload.stop_kind !== "no_data"', script)
 
     def test_force_overrides_the_blind_refusal(self):
         """--force must still show the zeros, consistent with --force elsewhere."""

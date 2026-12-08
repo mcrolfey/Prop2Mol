@@ -53,6 +53,18 @@
   <div id="feasibility-body"></div>
 </section>
 
+<!-- Deliberately a panel of its own, not part of the physics check above.
+     "No molecule can do this" and "this library has never looked there" are
+     opposite claims, and showing the second one under a heading that says the
+     first would undo the distinction the backend draws. -->
+<section id="coverage-panel" class="panel hidden">
+  <h2>Outside the data</h2>
+  <p class="note-dim">Not a physics result. The spec asks about wavelengths
+    this library has no measurements for, so every molecule in it would score
+    zero absorbance there — an absence of data, not an absence of absorption.</p>
+  <div id="coverage-body"></div>
+</section>
+
 <section id="plot-panel" class="panel hidden">
   <h2>Spectrum against the spec</h2>
   <p class="note-dim">Transmittance on a log axis, because a block window at

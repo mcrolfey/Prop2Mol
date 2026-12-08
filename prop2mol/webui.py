@@ -168,6 +168,17 @@ def build_handler(
                     HTTPStatus.BAD_REQUEST, "bad Content-Length"
                 )
             if length > MAX_BODY_BYTES:
+                # Drain the body before answering, up to a bounded amount.
+                # Closing the socket while the client is still writing makes
+                # the peer see a connection reset instead of the 413 -- the
+                # client never finds out *why* it was refused. The cap keeps
+                # this from becoming a way to make the server read forever.
+                remaining = min(length, 16 * MAX_BODY_BYTES)
+                while remaining > 0:
+                    chunk = self.rfile.read(min(remaining, 64 * 1024))
+                    if not chunk:
+                        break
+                    remaining -= len(chunk)
                 return self._error(
                     HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "request too large"
                 )

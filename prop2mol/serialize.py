@@ -333,6 +333,7 @@ def run_design(
         "spec": spec_to_dict(spec),
         "feasibility": feasibility_to_dict(report),
         "stopped": False,
+        "stop_kind": None,
         "candidates": [],
         "mixtures": [],
         "designs": [],
@@ -343,6 +344,7 @@ def run_design(
 
     if report.impossible and not force:
         out["stopped"] = True
+        out["stop_kind"] = "impossible"
         out["stop_reason"] = (
             "No molecule can meet this spec, so no ranking is shown -- a "
             "least-bad list would read as an answer. Adjust the spec, or "
@@ -357,6 +359,7 @@ def run_design(
     blind = library.blind_windows(spec)
     if blind and not force:
         out["stopped"] = True
+        out["stop_kind"] = "no_data"
         out["stop_reason"] = blind_reason(blind, library)
         return out
 
