@@ -1,0 +1,37 @@
+# Third-party measured spectra are NOT redistributed here.
+#
+# PhotochemCAD states no data-reuse licence, and FPbase's terms contradict
+# themselves (details in data/spectra/SOURCE.md). Shipping the files would be
+# redistribution without clear permission, so they are fetched from the
+# original sources instead:
+#
+#     python fetch_spectra.py
+#
+# SOURCE.md is tracked -- the provenance record belongs in the repo even
+# though the data does not.
+data/spectra/*.txt
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+
+# Tooling
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,7 @@
+# Prop2Mol prototype dependencies.
+numpy>=1.24
+
+# Not required by the prototype, but the first things a real version needs:
+#   rdkit            structure handling, SMILES validation, featurisation
+#   scikit-learn     a trained lambda_max predictor to replace predict.py
+#   matplotlib       spectra plots (the CLI uses ASCII to stay dependency-free)

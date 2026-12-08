@@ -1,0 +1,4 @@
+# Normalise to LF in the repository and in working copies on every platform.
+# Without this, Windows checkouts get CRLF and the data files stop matching
+# what fetch_spectra.py writes, which makes checksums platform-dependent.
+* text=auto eol=lf

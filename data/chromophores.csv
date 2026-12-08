@@ -1,0 +1,131 @@
+# Prop2Mol seed chromophore library -- UV-Vis-NIR absorption maxima.
+#
+# PROVENANCE TIERS. Read these before using any number.
+#
+#   measured_database
+#       Transcribed from the PhotochemCAD database (Lindsey Lab, NC State),
+#       which reports instrument measurements with the solvent recorded.
+#       Database citation: Taniguchi, M.; Lindsey, J. S. "Database of
+#       Absorption and Fluorescence Spectra of >300 Common Compounds for use
+#       in PhotochemCAD", Photochem. Photobiol. 2018, 94, 290-327.
+#       doi:10.1111/php.12860. source_ref holds the PhotochemCAD compound ID.
+#       Caveat: PhotochemCAD prints epsilon without units; M^-1 cm^-1 is the
+#       conventional reading and is assumed here. The compound pages give
+#       instrument, date and operator rather than a per-compound primary
+#       reference, so these are database values, not primary-literature ones.
+#
+#   measured_absorption
+#       A measured ABSORPTION curve from FPbase (fpbase.org), stored as a
+#       normalised spectrum which this project multiplies by FPbase's own
+#       scaleFactor to recover epsilon. Used for the cyanines, which
+#       PhotochemCAD does not cover. source_url points at the dye page.
+#       FPbase records no upstream primary reference for these spectra, so
+#       FPbase itself is the source. Note FPbase's licence text is
+#       self-contradictory -- see data/spectra/SOURCE.md.
+#
+#   excitation_proxy
+#       An EXCITATION spectrum standing in for an absorption spectrum,
+#       because no absorption spectrum exists in the source. Used for Cy7.
+#       Excitation and absorption are proportional only for an ideal sample;
+#       real excitation spectra are distorted by inner filtering, detector
+#       response and monochromator bandpass. The shape is indicative, not
+#       quantitative, and scoring emits a CAVEAT for every such candidate.
+#
+#   literature_approx
+#       Approximate values recalled from the general literature, NOT
+#       transcribed from any cited source and NOT checked. Present only for
+#       compounds absent from the sourced databases, or for a secondary band
+#       they do not tabulate. Treat as placeholders.
+#
+# verified is false on EVERY row regardless of tier. It is reserved for a
+# second person checking the transcription, which has not happened.
+#
+# IMPORTANT -- what the tabulated maximum is, and is not.
+# PhotochemCAD tabulates ONE band per compound: the most intense one. For
+# several dyes that band is in the UV, not the visible. Acridine orange is
+# listed at 270.5 nm, alizarin at 248 nm and pyrene at 241 nm, even though all
+# three are used for their visible absorption. Rows marked
+# "most intense (PhotochemCAD)" are therefore NOT necessarily the band that
+# gives the compound its colour. Where the visible band matters it is carried
+# as a separate literature_approx row, clearly marked. Using a single
+# tabulated lambda_max per molecule would make a visible-filter search wrong;
+# the real fix is to ingest the full spectra, which PhotochemCAD distributes
+# as .absorption.txt files.
+#
+# fwhm_cm1 is blank on every row in BOTH tiers and is filled by the loader
+# from a per-class default. Band width is a placeholder throughout, even where
+# lambda_max and epsilon are measured. Ingesting the full spectra would fix
+# this too.
+#
+# Solvent is recorded per row and matters: lambda_max shifts 10-40 nm between
+# solvents, and ionisable dyes move much further with pH.
+#
+name,smiles,cas,mol_class,solvent,band_label,lambda_max_nm,epsilon_max,fwhm_cm1,shape,provenance,doi,source_ref,source_url,verified,notes
+benzene,c1ccccc1,71-43-2,arene,cyclohexane,most intense (PhotochemCAD),254.75,210,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD A01,,false,symmetry-forbidden B-band; vibronically allowed
+naphthalene,c1ccc2ccccc2c1,91-20-3,arene,cyclohexane,most intense (PhotochemCAD),275,6000,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD C01,,false,
+anthracene,c1ccc2cc3ccccc3cc2c1,120-12-7,arene,cyclohexane,most intense (PhotochemCAD),356.25,9700,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD C02,,false,vibronically structured p-band; the strongest peak is not the longest-wavelength one
+tetracene,c1ccc2cc3cc4ccccc4cc3cc2c1,92-24-0,arene,benzene,most intense (PhotochemCAD),475,10000,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD C03,,false,
+pentacene,,135-48-8,arene,dimethylformamide,most intense (PhotochemCAD),578,7200,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD C04,,false,illustrates the linear-acene red shift
+pyrene,,129-00-0,arene,cyclohexane,most intense (PhotochemCAD),241,81700,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD C06,,false,this UV band is the most intense; it is NOT the near-UV band pyrene is normally used for
+pyrene,,129-00-0,arene,cyclohexane,S0-S2 (secondary),334,55000,,gaussian,literature_approx,,,,false,RECALLED placeholder for the near-UV band PhotochemCAD does not tabulate
+perylene,,198-55-0,arene,cyclohexane,most intense (PhotochemCAD),435.75,38500,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD M01,,false,
+azulene,,275-51-4,arene,ethanol,S0-S1,580,350,,gaussian,literature_approx,,,,false,RECALLED; not in PhotochemCAD. Rare blue hydrocarbon; very weak S1
+azulene,,275-51-4,arene,ethanol,S0-S2,340,4000,,gaussian,literature_approx,,,,false,RECALLED; not in PhotochemCAD
+trans-stilbene,c1ccc(cc1)/C=C/c1ccccc1,103-30-0,polyene,hexane,most intense (PhotochemCAD),293.75,28200,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD D03,,false,
+diphenylhexatriene,,1720-32-7,polyene,cyclohexane,most intense (PhotochemCAD),353.25,82400,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD D06,,false,membrane probe
+beta-carotene,,7235-40-7,polyene,hexane,most intense (PhotochemCAD),451,139500,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD D10,,false,11 conjugated C=C; strongly vibronically structured
+lycopene,,502-65-8,polyene,hexane,0-0,472,,,gaussian,literature_approx,,,,false,RECALLED; PhotochemCAD has a separate Carotenoids database not ingested here
+nitrobenzene,[O-][N+](=O)c1ccccc1,98-95-3,nitroaromatic,ethanol,most intense (PhotochemCAD),258,8140,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD A21,,false,
+benzophenone,O=C(c1ccccc1)c1ccccc1,119-61-9,ketone,ethanol,most intense (PhotochemCAD),252,19400,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD A36,,false,
+benzophenone,O=C(c1ccccc1)c1ccccc1,119-61-9,ketone,ethanol,n-pi* (secondary),333,160,,gaussian,literature_approx,,,,false,RECALLED placeholder for the weak forbidden band
+acetone,CC(C)=O,67-64-1,ketone,hexane,n-pi*,279,15,,gaussian,literature_approx,,,,false,RECALLED; very weak forbidden band
+tetraphenylporphyrin,,917-23-7,porphyrinoid,toluene,Soret (most intense),419.25,443000,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD Q08,,false,among the most intense organic bands known
+tetraphenylporphyrin,,917-23-7,porphyrinoid,toluene,Q-band (secondary),515,18700,,gaussian,literature_approx,,,,false,RECALLED placeholder; PhotochemCAD tabulates only the Soret band
+zinc tetraphenylporphyrin,,14074-80-7,porphyrinoid,toluene,Soret (most intense),422.75,574000,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD Q10,,false,
+chlorophyll a,,479-61-8,porphyrinoid,diethyl ether,Soret,430,117000,,gaussian,literature_approx,,,,false,RECALLED; PhotochemCAD has a separate Natural Chlorophylls database not ingested here
+chlorophyll a,,479-61-8,porphyrinoid,diethyl ether,Qy,662,86300,,gaussian,literature_approx,,,,false,RECALLED; narrow red band
+zinc phthalocyanine,,14320-04-8,phthalocyanine,pyridine,Q-band (most intense),674,281800,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD S04,,false,narrow intense Q band
+copper phthalocyanine,,147-14-8,phthalocyanine,1-chloronaphthalene,Q-band,678,,,gaussian,literature_approx,,,,false,RECALLED; CuPc not in PhotochemCAD phthalocyanine set. Pigment; poorly soluble
+methylene blue,,61-73-4,phenothiazine,ethanol,most intense (PhotochemCAD),656,40700,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD I12,,false,dimerises at higher concentration; aqueous values differ
+crystal violet,,548-62-9,triarylmethane,water,most intense (PhotochemCAD),590.5,75800,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD L03,,false,
+malachite green,,2437-29-8,triarylmethane,water,most intense (PhotochemCAD),616.5,77200,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD L02,,false,
+brilliant blue FCF,,3844-45-9,triarylmethane,water,S0-S1,630,,,gaussian,literature_approx,,,,false,RECALLED; not in PhotochemCAD. Food dye E133
+rhodamine 6G,,989-38-8,xanthene,ethanol,most intense (PhotochemCAD),529.75,116000,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD N13,,false,laser dye
+rhodamine B,,81-88-9,xanthene,ethanol,most intense (PhotochemCAD),542.75,106000,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD N11,,false,
+fluorescein,,2321-07-5,xanthene,ethanol (basic),most intense (PhotochemCAD),500.25,92300,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD N01,,false,strongly pH dependent; aqueous dianion differs
+eosin Y,,17372-87-1,xanthene,ethanol (basic),most intense (PhotochemCAD),524.75,112000,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD N05,,false,
+rose bengal,,11121-48-5,xanthene,ethanol (basic),most intense (PhotochemCAD),559,90400,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD N08,,false,photosensitiser
+nile red,,7385-67-3,oxazine,dioxane,most intense (PhotochemCAD),519.4,38000,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD I19,,false,strongly solvatochromic
+nile blue,,53340-16-2,oxazine,ethanol,most intense (PhotochemCAD),627.5,67000,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD I20,,false,
+oxazine 1,,24796-94-9,oxazine,methanol,most intense (PhotochemCAD),642.5,117000,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD I17,,false,laser dye
+cresyl violet perchlorate,,41830-80-2,oxazine,ethanol,most intense (PhotochemCAD),603,28000,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD I18,,false,
+acridine orange,,65-61-2,acridine,ethanol (basic),most intense (PhotochemCAD),270.5,49100,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD I03,,false,this UV band is the most intense; NOT the visible band the dye is used for
+acridine orange,,65-61-2,acridine,water,visible band (secondary),490,40000,,gaussian,literature_approx,,,,false,RECALLED placeholder for the visible band PhotochemCAD does not tabulate
+safranin O,,477-73-6,phenazine,water,S0-S1,520,,,gaussian,literature_approx,,,,false,RECALLED; not in PhotochemCAD (phenosafranin is a different entry)
+methyl orange,,547-58-0,azo,PBS,most intense (PhotochemCAD),466,25900,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD J03,,false,pH indicator; value for the PBS form
+congo red,,573-58-0,azo,PBS,most intense (PhotochemCAD),483,48000,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD J17,,false,aggregates readily in water
+azobenzene,c1ccc(cc1)/N=N/c1ccccc1,103-33-3,azo,ethanol,pi-pi*,320,21000,,gaussian,literature_approx,,,,false,RECALLED; trans isomer
+azobenzene,c1ccc(cc1)/N=N/c1ccccc1,103-33-3,azo,ethanol,n-pi*,440,400,,gaussian,literature_approx,,,,false,RECALLED; weak band that drives photoisomerisation
+methyl red,,493-52-7,azo,water,CT,520,,,gaussian,literature_approx,,,,false,RECALLED; acid form; shifts to ~430 when basic
+tartrazine,,1934-21-0,azo,water,CT,427,,,gaussian,literature_approx,,,,false,RECALLED; food dye E102
+alizarin,,72-48-0,anthraquinone,ethanol,most intense (PhotochemCAD),248,28400,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD G20,,false,this UV band is the most intense; NOT the visible CT band alizarin is used for
+alizarin,,72-48-0,anthraquinone,ethanol,visible CT (secondary),430,6000,,gaussian,literature_approx,,,,false,RECALLED placeholder for the visible band PhotochemCAD does not tabulate
+coumarin 343,,55804-65-4,coumarin,ethanol,most intense (PhotochemCAD),444.75,44300,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD H12,,false,
+L-tryptophan,,73-22-3,amino acid,phosphate buffer pH 7,most intense (PhotochemCAD),278,5579,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD F05,,false,dominates protein A280
+L-tyrosine,,60-18-4,amino acid,phosphate buffer pH 7,most intense (PhotochemCAD),274.25,1405,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD F03,,false,
+riboflavin,,83-88-5,flavin,ethanol,most intense (PhotochemCAD),263,33000,,gaussian,measured_database,10.1111/php.12860,PhotochemCAD F14,,false,vitamin B2; visible bands near 370 and 445 nm are not tabulated here
+indigo,,482-89-3,indigoid,DMSO,S0-S1,610,20000,,gaussian,literature_approx,,,,false,RECALLED; not in PhotochemCAD
+Cy3,,1032678-01-5,cyanine,not stated,absorption curve (FPbase AB),554,136000,,gaussian,measured_absorption,,FPbase 7752,https://www.fpbase.org/dye/cy3-default/,false,trimethine. Curve is FPbase normalised AB spectrum x scaleFactor 136000. Vendor cross-check (Lumiprobe Cyanine3 carboxylic acid): 555 nm but eps 150000 -- a 10 percent disagreement on eps. CAS is the Lumiprobe chloride salt
+Cy5,,1032678-07-1,cyanine,not stated,absorption curve (FPbase AB),644,250000,,gaussian,measured_absorption,,FPbase 7753,https://www.fpbase.org/dye/cy5-default/,false,pentamethine. Curve is FPbase normalised AB spectrum x scaleFactor 250000. Vendor cross-check (Lumiprobe Cyanine5 carboxylic acid): 646 nm eps 250000 -- agrees. Note the AB curve peaks at 652 nm while the tabulated exMax is 644 nm
+Cy7,,1628790-40-8,cyanine,not stated,EXCITATION curve used as absorption proxy,749,200000,,gaussian,excitation_proxy,,FPbase 254,https://www.fpbase.org/dye/cy7-default/,false,heptamethine. FPbase has NO absorption spectrum for Cy7; this is its EXCITATION spectrum x scaleFactor 200000 standing in for absorption. Vendor cross-check (Lumiprobe Cyanine7 carboxylic acid): 750 nm eps 199000 -- agrees on the maximum
+indocyanine green,,3599-32-4,cyanine,water,S0-S1,780,,,gaussian,literature_approx,,,,false,RECALLED. FPbase has an entry (indocyanine-green-default) but only an EXCITATION spectrum with NO extinction coefficient, so no absolute curve could be built. Shifts to ~805 nm bound to plasma protein
+BODIPY core,,,bodipy,methanol,S0-S1,503,80000,,gaussian,literature_approx,,,,false,RECALLED; unsubstituted-core value. Narrow band
+DAPI,,28718-90-3,indole,water,S0-S1,358,27000,,gaussian,literature_approx,,,,false,RECALLED; DNA stain; shifts on binding
+NADH,,58-68-4,nucleotide,water,S0-S1,340,6220,,gaussian,literature_approx,,,,false,RECALLED; not in PhotochemCAD biomolecules set. Basis of enzyme assays
+bilirubin,,635-65-4,bilin,chloroform,S0-S1,453,60700,,gaussian,literature_approx,,,,false,RECALLED; not in PhotochemCAD porphyrin set. Clinical jaundice marker
+quinine,,130-95-2,quinoline,0.1 M H2SO4,S0-S1,348,,,gaussian,literature_approx,,,,false,RECALLED; fluorescence standard
+fullerene C60,,99685-96-8,fullerene,toluene,allowed,330,,,gaussian,literature_approx,,,,false,RECALLED; broad weak visible tail
+PCBM,,160848-22-9,fullerene,chlorobenzene,allowed,330,,,gaussian,literature_approx,,,,false,RECALLED; organic-PV acceptor
+terthiophene,c1ccc(s1)-c1ccc(s1)-c1cccs1,1081-34-1,oligothiophene,chloroform,pi-pi*,354,,,gaussian,literature_approx,,,,false,RECALLED; n=3. Anchors the oligomer fit in predict.py
+sexithiophene,,91485-83-1,oligothiophene,chloroform,pi-pi*,435,,,gaussian,literature_approx,,,,false,RECALLED; n=6. Anchors the oligomer fit in predict.py
+N719 ruthenium dye,,207347-46-4,metal complex,ethanol,MLCT,535,14000,,gaussian,literature_approx,,,,false,RECALLED; DSSC sensitiser; broad MLCT
